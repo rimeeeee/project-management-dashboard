@@ -46,7 +46,6 @@
 │   ├── verify/                     디자인 시안 대조 검증 ★
 │   ├── dev.ps1                     개발 서버 실행 (Windows)
 │   ├── dev.sh                      개발 서버 실행 (macOS·Linux)
-│   ├── fetch_fonts.py              글꼴 내려받기
 │   ├── make_package.sh             서버에 올릴 파일만 모아 압축
 │   ├── ntis_backfill.py            NTIS 지난 공고 채우기
 │   ├── release.ps1                 서버에 올릴 준비 (Windows)
