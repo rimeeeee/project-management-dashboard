@@ -6,8 +6,13 @@
    조용히 덮어쓰지 않고 누가 언제 저장했는지 알려 준 뒤 물어봅니다.
 
    진행 단계 · 단계별 내용 · 추진과제 체크는 프로토타입과 같이 [저장]을 누르지
-   않아도 바로 반영됩니다. 회차에 딸린 값이 아니라 사업 자체의 값이기 때문입니다. */
-import { useEffect, useMemo, useState } from "react";
+   않아도 바로 반영됩니다. 회차에 딸린 값이 아니라 사업 자체의 값이기 때문입니다.
+
+   그런데 한 패널 안에 '바로 저장되는 칸' 과 '[저장]을 눌러야 남는 칸' 이 섞여
+   있으면, 체크만 하고 [저장]을 눌러야 하는지, 보고를 쓰다 닫아도 되는지 헷갈립니다.
+   그래서 두 구역으로 나눠 머리말에 저장 방식을 적고, 바로 저장된 것은
+   '✓ …' 로 잠깐 보여 줍니다. */
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ConflictError, type SaveEntryBody } from "../lib/api";
 import { dots, fmtWon, todayISO } from "../lib/format";
 import type { Entry, ProjectDetail } from "../lib/types";
@@ -47,6 +52,10 @@ export default function InputPanel({
   const [plan, setPlan] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // 바로 저장된 직후 '사업 진행' 머리말에 잠깐 띄우는 안내
+  const [flash, setFlash] = useState("");
+  const flashTimer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   const editing = editingKey !== null;
 
@@ -94,6 +103,9 @@ export default function InputPanel({
     try {
       const next = await run();
       onSaved(next, "", what);
+      setFlash(what);
+      window.clearTimeout(flashTimer.current);
+      flashTimer.current = window.setTimeout(() => setFlash(""), 2500);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "저장하지 못했습니다.");
     }
@@ -179,15 +191,14 @@ export default function InputPanel({
         </span>
       </h2>
 
-      <div className="sec">
-        <div className="cap">보고 날짜</div>
-        <input id="wkPeriod" type="date" aria-label="보고 날짜 선택"
-               value={reportDate}
-               onChange={(e) => setReportDate(e.target.value)} />
-      </div>
+      <div className="grp live">
+        <div className="grp-h">
+          <b>사업 진행</b><span>바꾸면 바로 저장됩니다</span>
+          {flash && <span className="saved" role="status">✓ {flash}</span>}
+        </div>
 
       <div className="sec">
-        <div className="cap">1 · 진행 단계</div>
+        <div className="cap">진행 단계</div>
         <select id="wkStage" aria-label="현재 진행 단계 선택" value={p.stage}
                 onChange={(e) => immediate(
                   () => api.setStage(p.id, Number(e.target.value)), "진행 단계를 바꿨습니다")}>
@@ -198,7 +209,7 @@ export default function InputPanel({
             <div key={nm} className={"stage-in " + (i === p.stage ? "now" : "")}>
               <span className="nm">{nm}</span>
               {/* 입력 중 화면이 다시 그려지지 않도록 포커스가 빠질 때 저장합니다 */}
-              <input type="text" defaultValue={p.stageNotes[i] || ""} placeholder="진행 내용"
+              <input type="text" defaultValue={p.stageNotes[i] || ""} aria-label={`${nm} 진행 내용`}
                      key={`${i}-${p.stageNotes[i]}`}
                      onBlur={(e) => {
                        const v = e.target.value.trim();
@@ -212,7 +223,7 @@ export default function InputPanel({
       </div>
 
       <div className="sec">
-        <div className="cap">2 · 주요 추진과제 체크</div>
+        <div className="cap">주요 추진과제 체크</div>
         <div id="wkTasks">
           {p.tasks.map((t, i) => (
             <label key={i} className={"chk " + (t.done ? "done" : "")}>
@@ -224,9 +235,20 @@ export default function InputPanel({
           ))}
         </div>
       </div>
+      </div>
+
+      <div className="grp report">
+        <div className="grp-h"><b>이번 보고</b><span>[저장]을 눌러야 남습니다</span></div>
 
       <div className="sec">
-        <div className="cap">3 · 집행액</div>
+        <div className="cap">보고 날짜</div>
+        <input id="wkPeriod" type="date" aria-label="보고 날짜 선택"
+               value={reportDate}
+               onChange={(e) => setReportDate(e.target.value)} />
+      </div>
+
+      <div className="sec">
+        <div className="cap">1 · 집행액</div>
         <div id="wkSpends">
           {spends.map((r, i) => (
             <div key={i} className="spend-row">
@@ -269,13 +291,13 @@ export default function InputPanel({
       </div>
 
       <div className="sec">
-        <div className="cap">4 · 활동 요약</div>
-        <input type="text" id="wkAct" placeholder="예: 협력기관 실무 화상회의"
+        <div className="cap">2 · 활동 요약</div>
+        <input type="text" id="wkAct" aria-label="활동 요약"
                value={act} onChange={(e) => setAct(e.target.value)} />
       </div>
 
       <div className="sec">
-        <div className="cap">5 · 성과지표 실적</div>
+        <div className="cap">3 · 성과지표 실적</div>
         <div id="wkKpis">
           {p.kpis.map((k) => (
             <div key={k.name} className="kpi-in">
@@ -283,7 +305,7 @@ export default function InputPanel({
                 {k.name}{" "}
                 <small style={{ color: "var(--muted)" }}>(누계 {k.value.toLocaleString()}{k.unit})</small>
               </span>
-              <input type="text" inputMode="decimal" placeholder="보고 실적"
+              <input type="text" inputMode="decimal" aria-label={`${k.name} 이번 실적`}
                      value={kpi[k.name] ?? ""}
                      onChange={(e) => setKpi({ ...kpi, [k.name]: e.target.value })} />
             </div>
@@ -292,7 +314,7 @@ export default function InputPanel({
       </div>
 
       <div className="sec">
-        <div className="cap">6 · 확인사항</div>
+        <div className="cap">4 · 확인사항</div>
         <input type="text" id="wkIssue" placeholder="내용"
                value={issue} onChange={(e) => setIssue(e.target.value)} />
         <input type="text" id="wkActionPlan" placeholder="조치 계획" style={{ marginTop: 8 }}
@@ -303,6 +325,7 @@ export default function InputPanel({
       <button type="submit" className="btn-primary" disabled={busy}>{busy ? "저장 중…" : "저장"}</button>
       <button type="button" className={"btn-cancel" + (editing ? " on" : "")} id="wkCancel"
               onClick={() => onEditingKeyChange(null)}>수정 취소</button>
+      </div>
     </form>
   );
 }

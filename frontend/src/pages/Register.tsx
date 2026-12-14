@@ -106,8 +106,9 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
       setBudget(prefill?.budget ?? "");
       setFolder(""); setAccount(""); setStart(""); setEnd("");
       setCycle("주간");
-      setKpis(Array.from({ length: 4 }, () => ({ name: "", target: "", unit: "" })));
-      setTasks(Array.from({ length: 4 }, () => ({ name: "", stage: 1 })));
+      // 빈 줄을 여러 개 깔아 두면 화면이 어수선해 한 줄씩만 둡니다. [+ 추가]로 늘립니다.
+      setKpis([{ name: "", target: "", unit: "" }]);
+      setTasks([{ name: "", stage: 1 }]);
       setCats(DEFAULT_CATEGORIES.map((n) => ({ name: n, gov: "", own: "", basis: "" })));
     }
     setErr("");
@@ -174,18 +175,18 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
           <div className="f-grid">
             <div className="f" style={{ gridColumn: "1/-1" }}>
               <label htmlFor="rgName">사업명 *</label>
-              <input id="rgName" placeholder="예: 연구중심병원 육성(R&D) 협력지원 과제"
+              <input id="rgName"
                      autoFocus={!!prefill}
                      value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="f" style={{ gridColumn: "1/-1" }}>
               <label htmlFor="rgAgency">발주처</label>
-              <input id="rgAgency" placeholder="예: 보건복지부 · 한국보건산업진흥원"
+              <input id="rgAgency"
                      value={agency} onChange={(e) => setAgency(e.target.value)} />
             </div>
             <div className="f" style={{ gridColumn: "1/-1" }}>
               <label htmlFor="rgAccount">계정과목</label>
-              <input id="rgAccount" placeholder="예: 인건비 · 사업운영비 · 자산취득비"
+              <input id="rgAccount"
                      value={account} onChange={(e) => setAccount(e.target.value)} />
               <span className="help">
                 이 사업에서 쓴 돈은 모두 이 과목으로 잡힙니다. 세목은 아래에서 나눕니다.
@@ -193,9 +194,9 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
             </div>
             <div className="f" style={{ gridColumn: "1/-1" }}>
               <label htmlFor="rgFolder">공유폴더 주소</label>
-              <input id="rgFolder" placeholder="예: https://... 또는 \\서버\사업폴더"
+              <input id="rgFolder"
                      value={folder} onChange={(e) => setFolder(e.target.value)} />
-              <span className="help">넣어 두면 대시보드 아래에서 바로 열 수 있습니다.</span>
+              <span className="help">웹 주소나 공유폴더 경로를 넣어 두면 대시보드 아래에서 바로 열 수 있습니다.</span>
             </div>
             <div className="f">
               <label htmlFor="rgStart">사업 시작일 *</label>
@@ -211,7 +212,7 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
             </div>
             <div className="f">
               <label htmlFor="rgBudget">총 사업비 (원) *</label>
-              <input id="rgBudget" type="text" inputMode="numeric" placeholder="예: 950000000"
+              <input id="rgBudget" type="text" inputMode="numeric"
                      value={budget} onChange={(e) => setBudget(e.target.value)} />
             </div>
             <div className="f">
@@ -229,14 +230,18 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
 
         <div className="card">
           <h2>2 · 성과지표 정의</h2>
+          {/* 줄마다 '지표명·목표·단위' 를 되풀이해 적지 않고 머리글 한 줄로 둡니다 */}
+          <div className="dyn-row cat-head" aria-hidden="true">
+            <span>지표명</span><span>목표</span><span>단위</span><span />
+          </div>
           <div id="rgKpiRows">
             {kpis.map((k, i) => (
               <div key={i} className="dyn-row">
-                <input placeholder="지표명" className="k-nm" value={k.name}
+                <input className="k-nm" value={k.name} aria-label="지표명"
                        onChange={(e) => setKpis(kpis.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
-                <input placeholder="목표" inputMode="decimal" className="k-tg" value={k.target}
+                <input inputMode="decimal" className="k-tg" value={k.target} aria-label="목표"
                        onChange={(e) => setKpis(kpis.map((x, j) => j === i ? { ...x, target: e.target.value } : x))} />
-                <input placeholder="단위" className="k-un" value={k.unit}
+                <input className="k-un" value={k.unit} aria-label="단위"
                        onChange={(e) => setKpis(kpis.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))} />
                 <button type="button" className="rm" aria-label="지표 삭제"
                         onClick={() => setKpis(kpis.filter((_, j) => j !== i))}>×</button>
@@ -255,7 +260,7 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
           <div id="rgTaskRows">
             {tasks.map((t, i) => (
               <div key={i} className="dyn-row task">
-                <input placeholder="추진과제" className="t-nm" value={t.name}
+                <input className="t-nm" value={t.name} aria-label={`추진과제 ${i + 1}`}
                        onChange={(e) => setTasks(tasks.map((x, j) =>
                          j === i ? { ...x, name: e.target.value } : x))} />
                 <button type="button" className="rm" aria-label="과제 삭제"
@@ -283,14 +288,14 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
             {cats.map((c, i) => (
               <div key={i} className="cat-block">
                 <div className="dyn-row cat">
-                  <input placeholder="세목명 (예: 연구수당)" className="c-nm" value={c.name}
+                  <input className="c-nm" value={c.name}
                          aria-label="세목명"
                          onChange={(e) => setCats(cats.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
-                  <input placeholder="국고보조금" inputMode="numeric" className="c-amt" value={c.gov}
+                  <input inputMode="numeric" className="c-amt" value={c.gov}
                          aria-label="국고보조금 (원)"
                          onChange={(e) => setCats(cats.map((x, j) =>
                            j === i ? { ...x, gov: commas(onlyDigits(e.target.value)) } : x))} />
-                  <input placeholder="자기부담금" inputMode="numeric" className="c-amt" value={c.own}
+                  <input inputMode="numeric" className="c-amt" value={c.own}
                          aria-label="자기부담금 (원)"
                          onChange={(e) => setCats(cats.map((x, j) =>
                            j === i ? { ...x, own: commas(onlyDigits(e.target.value)) } : x))} />
@@ -301,7 +306,7 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
                     보고 쓰라고 남기는 쪽지입니다. */}
                 <input className="c-basis" value={c.basis}
                        aria-label={`${c.name || "세목"} 산출 근거`}
-                       placeholder="산출 근거 — 예: 단가 2,000,000 × 5명 × 8개월"
+                       placeholder="산출 근거"
                        onChange={(e) => setCats(cats.map((x, j) => j === i ? { ...x, basis: e.target.value } : x))} />
               </div>
             ))}
@@ -309,6 +314,11 @@ export default function Register({ editing, prefill, onSaved, onDeleted, onCance
           <button type="button" className="btn-add"
                   onClick={() => setCats([...cats,
                     { name: "", gov: "", own: "", basis: "" }])}>+ 세목 추가</button>
+          <div className="f" style={{ marginTop: 12 }}>
+            <span className="help">
+              산출 근거는 계산에 쓰지 않는 메모입니다. 예) 단가 2,000,000 × 5명 × 8개월
+            </span>
+          </div>
           {/* 비목을 채우면서 총액이 맞는지 바로 확인할 수 있게 합계를 보여 줍니다.
               사람이 더하지 않아도 되고, 잘못 넣은 것을 그 자리에서 알아챕니다. */}
           {세목합계.total > 0 && (

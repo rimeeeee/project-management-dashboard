@@ -59,12 +59,12 @@ export default function AnnForm({ ann, ministries, onDone, onClose }: Props) {
         <div className="f-grid">
           <div className="f" style={{ gridColumn: "1/-1" }}>
             <label htmlFor="anTitle">공고명 *</label>
-            <input id="anTitle" placeholder="예: 2026년도 ○○사업 신규지원 대상과제 공고"
+            <input id="anTitle"
                    value={v.title} onChange={(e) => set("title", e.target.value)} />
           </div>
           <div className="f">
             <label htmlFor="anMinistry">부처</label>
-            <input id="anMinistry" list="ministryList" placeholder="예: 보건복지부"
+            <input id="anMinistry" list="ministryList"
                    value={v.ministry} onChange={(e) => set("ministry", e.target.value)} />
             <datalist id="ministryList">
               {ministries.map((m) => <option key={m} value={m} />)}
@@ -72,12 +72,12 @@ export default function AnnForm({ ann, ministries, onDone, onClose }: Props) {
           </div>
           <div className="f">
             <label htmlFor="anAgency">전문기관</label>
-            <input id="anAgency" placeholder="예: 한국보건산업진흥원"
+            <input id="anAgency"
                    value={v.agency} onChange={(e) => set("agency", e.target.value)} />
           </div>
           <div className="f">
             <label htmlFor="anProgram">사업명</label>
-            <input id="anProgram" placeholder="예: 연구중심병원육성(R&D)"
+            <input id="anProgram"
                    value={v.program} onChange={(e) => set("program", e.target.value)} />
           </div>
           <div className="f">
@@ -91,7 +91,7 @@ export default function AnnForm({ ann, ministries, onDone, onClose }: Props) {
           </div>
           <div className="f">
             <label htmlFor="anAmount">공고금액 (원)</label>
-            <input id="anAmount" type="text" inputMode="numeric" placeholder="예: 3800000000"
+            <input id="anAmount" type="text" inputMode="numeric"
                    value={amountText} onChange={(e) => setAmountText(e.target.value)} />
           </div>
           <div className="f">

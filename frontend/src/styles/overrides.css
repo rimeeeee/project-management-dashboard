@@ -297,6 +297,8 @@
 .mt-bullets{margin-top:16px; padding-top:14px; border-top:1px solid var(--line)}
 .mt-bullets-head{display:flex; align-items:center; gap:8px; margin-bottom:10px}
 .mt-bullets-head .hint{margin-right:auto}
+/* 제목 옆 안내(n줄 · …)를 뺀 뒤에도 [AI 생성] 은 오른쪽 끝에 둡니다 */
+.mt-bullets-head .btn-ai{margin-left:auto}
 .btn-ai{
   border:1px solid var(--line-strong); background:var(--accent-soft); color:var(--accent-ink);
   border-radius:8px; padding:7px 14px; font-size:14.4px; font-weight:600; cursor:pointer;
@@ -590,3 +592,22 @@ button.acct-line:hover{background:var(--accent-soft)}
 .spend-row .sp-basis span{
   display:inline-block; margin-right:7px; color:var(--muted); font-weight:600;
 }
+
+/* 보고 입력 패널 — '바로 저장되는 칸' 과 '[저장]을 눌러야 남는 칸' 을 두 구역으로 나눕니다.
+   (components/InputPanel.tsx 머리말 참고) */
+.panel .grp{margin-top:14px;padding:12px 12px 14px;border-radius:10px;border:1px solid var(--line)}
+.panel .grp.live{background:var(--surface-2)}
+.panel .grp.report{border:1.5px solid var(--accent)}
+.panel .grp .sec{margin-top:12px}
+.panel .grp-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;font-size:15px}
+.panel .grp-h span{font-size:13.2px;color:var(--muted)}
+.panel .grp-h .saved{margin-left:auto;color:var(--good-ink);font-weight:600}
+
+/* 세로 스크롤바 자리를 늘 비워 둡니다.
+   공고 탭처럼 목록 길이가 바뀌는 화면에서 스크롤바가 생겼다 사라지며
+   화면 폭이 15px 씩 출렁였습니다(전체 36건 ↔ 접수예정 0건). */
+html{scrollbar-gutter:stable}
+
+/* 입력칸 이름 옆의 짧은 안내(예: 참석자 — 이름을 적고 Enter).
+   예시를 입력칸 안(placeholder)에 넣지 않고 여기로 옮겼습니다. 이름과 구별되게 옅게 씁니다. */
+.f label .hint{margin-left:6px;font-size:13.2px;font-weight:400;color:var(--muted)}

@@ -49,6 +49,13 @@ export default function Announcements({
 
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
+  /* 검색은 입력을 멈추고 잠깐 뒤에 보냅니다. 글자마다 보내면 '보건' 을 치는
+     동안 요청이 여러 번 나가고, 늦게 온 응답이 최신 결과를 덮을 수 있습니다. */
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => setQ(query.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [query]);
   // 기본은 공고일 최신순입니다. 화면을 열었을 때 새로 올라온 공고부터 보이는 편이
   // 실제로 쓰는 순서에 맞습니다.
   const [sort, setSort] = useState("posted");
@@ -78,27 +85,33 @@ export default function Announcements({
   // 조건 입력칸은 타이핑 중일 수 있어 따로 들고 있다가 [적용]에서 넘깁니다
   const [includeText, setIncludeText] = useState(f.include.join(", "));
 
+  // 가장 마지막에 보낸 요청의 응답만 화면에 씁니다
+  const loadSeq = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
       const r = await annApi.list({
-        tab, q: query, sort, page, size,
+        tab, q, sort, page, size,
         ministries: f.ministries.join(","),
         amount: f.amount,
         include: f.include.join(","),
       });
+      if (seq !== loadSeq.current) return;
       setData(r);
       onFacets(r.facets.ministries.map((m) => m.name));
       setErr("");
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       setErr(e instanceof Error ? e.message : "공고를 불러오지 못했습니다.");
     }
-  }, [tab, query, sort, page, size, f.ministries, f.amount, f.include, onFacets]);
+  }, [tab, q, sort, page, size, f.ministries, f.amount, f.include, onFacets]);
 
   useEffect(() => { void load(); }, [load, reloadToken]);
   useEffect(() => { annApi.collectorStatus().then(setCollector).catch(() => {}); }, [reloadToken]);
 
   // 조건·탭·검색을 바꾸면 1쪽으로 돌아갑니다
-  useEffect(() => { setPage(1); }, [tab, query, sort, size, f.ministries, f.amount, f.include]);
+  useEffect(() => { setPage(1); }, [tab, q, sort, size, f.ministries, f.amount, f.include]);
 
   /* 쪽을 넘기면 목록 맨 위부터 보이게 올려 줍니다.
      쪽 번호가 목록 아래에 있어서, 누른 자리에 그대로 있으면 새 목록의 끝을
@@ -144,11 +157,29 @@ export default function Announcements({
     }
   }
 
+  /* 관심 표시는 누르는 즉시 화면에 반영합니다. 예전에는 목록 전체를 다시
+     받아서 별이 바뀌기까지 잠깐 멈칫했습니다.
+     '관심' 탭을 보고 있을 때는 빠진 공고가 목록에서 사라져야 하므로
+     그때만 다시 받습니다. 실패하면 다시 받아 서버 값으로 맞춥니다. */
   async function toggleFav(a: Ann) {
     try {
-      await annApi.toggleFav(a.id);
-      await load();
-    } catch { /* 목록을 다시 받으면 맞춰집니다 */ }
+      const { fav } = await annApi.toggleFav(a.id);
+      if (tab === "fav") { await load(); return; }
+      setData((d) => {
+        if (!d) return d;
+        const before = d.items.find((x) => x.id === a.id)?.fav;
+        if (before === undefined || before === fav) return d;
+        const tabs = { ...d.facets.tabs };
+        if (typeof tabs.fav === "number") tabs.fav = Math.max(0, tabs.fav + (fav ? 1 : -1));
+        return {
+          ...d,
+          items: d.items.map((x) => (x.id === a.id ? { ...x, fav } : x)),
+          facets: { ...d.facets, tabs },
+        };
+      });
+    } catch {
+      void load();
+    }
   }
 
   function removeAnn(a: Ann) {
@@ -193,8 +224,8 @@ export default function Announcements({
         </span></h2>
         <div className="filter-grid">
           <div className="f">
-            <label htmlFor="fInc">포함 키워드</label>
-            <input id="fInc" placeholder="예: 병원, 의료, 임상" value={includeText}
+            <label htmlFor="fInc">포함 키워드 <span className="hint">쉼표로 구분</span></label>
+            <input id="fInc" value={includeText}
                    onChange={(e) => setIncludeText(e.target.value)}
                    onBlur={() => void saveFilter({
                      include: includeText.split(",").map((x) => x.trim()).filter(Boolean),
@@ -312,8 +343,11 @@ export default function Announcements({
               {data?.items.length ? data.items.map((a) => (
                 <tr key={a.id}>
                   <td>
-                    <span className={"st st-" + a.status.key}>{a.status.label}</span>
-                    <div className={"dday " + a.status.cls} style={{ marginTop: 2 }}>{a.status.ddayText}</div>
+                    {/* 마감일을 모르는 공고는 '기간 미확인' 배지 없이 '원문 확인' 만 둡니다.
+                        접수기간 칸의 '접수기관에서 확인' 과 함께 보면 뜻이 충분합니다. */}
+                    {a.status.key !== "unknown" && <span className={"st st-" + a.status.key}>{a.status.label}</span>}
+                    <div className={"dday " + a.status.cls}
+                         style={a.status.key !== "unknown" ? { marginTop: 2 } : undefined}>{a.status.ddayText}</div>
                   </td>
                   <td className="cellsub">{a.ministry}</td>
                   <td>
@@ -354,7 +388,7 @@ export default function Announcements({
           <article key={a.id} className="ann">
             <div className="top">
               <span className="src">{a.ministry}</span>
-              <span className={"st st-" + a.status.key}>{a.status.label}</span>
+              {a.status.key !== "unknown" && <span className={"st st-" + a.status.key}>{a.status.label}</span>}
               <span className={"dday " + a.status.cls}>{a.status.ddayText}</span>
             </div>
             <h3>{a.url
