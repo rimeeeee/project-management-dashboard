@@ -142,7 +142,17 @@ def summary(p: Project) -> dict[str, Any]:
         "dday": dday(p.end),
         "latestIssue": iss.issue if iss else "",
         **_core_numbers(p),
+        # 첫 화면 달력에 할 일 기한을 찍으려고 목록에도 싣습니다.
+        # 없으면 화면이 사업마다 상세를 따로 받아야 합니다(사업 수만큼 요청).
+        "todos": _todos_out(p),
     }
+
+
+def _todos_out(p: Project) -> list[dict[str, Any]]:
+    return [
+        {"id": t.id, "text": t.text, "due": _iso(t.due), "done": t.done}
+        for t in p.todos
+    ]
 
 
 def _entry_out(p: Project, e: ReportEntry) -> dict[str, Any]:
@@ -291,9 +301,6 @@ def detail(p: Project) -> dict[str, Any]:
         # 화면에서 '과제 없음' 으로 적습니다.
         "stageRows": _stage_rows(p),
         "kpis": kpis,
-        "todos": [
-            {"id": t.id, "text": t.text, "due": _iso(t.due), "done": t.done}
-            for t in p.todos
-        ],
+        "todos": _todos_out(p),
         "entries": [_entry_out(p, e) for e in entries],
     }

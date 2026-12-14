@@ -33,6 +33,8 @@ export interface ProjectSummary {
   spent: number;
   rate: number;
   left: number;
+  // 달력에 할 일 기한을 표시하려고 목록에도 함께 내려옵니다
+  todos: Todo[];
 }
 
 export interface Spend {

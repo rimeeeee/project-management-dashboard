@@ -10,6 +10,8 @@ export interface ModalState {
   /* 삭제처럼 되돌리기 어려운 동작의 확인창.
      초록 체크 대신 경고 아이콘, 실행 버튼은 빨강 + '삭제' 글자가 됩니다. */
   danger?: boolean;
+  /* 일이 잘 안 됐다는 알림. 경고 아이콘만 쓰고 버튼은 평소처럼 '확인' 입니다. */
+  error?: boolean;
 }
 
 interface Props {
@@ -34,12 +36,13 @@ export default function Modal({ state, onClose }: Props) {
   if (!state) return null;
 
   const confirm = !!state.onOk;
+  const warn = state.danger || state.error;
 
   return (
     <div className="scrim on" id="scrim" role="dialog" aria-modal="true" aria-labelledby="modalMsg">
       <div className="modal">
-        <div className={"ic" + (state.danger ? " danger" : "")} id="modalIc">
-          {state.danger ? (
+        <div className={"ic" + (warn ? " danger" : "")} id="modalIc">
+          {warn ? (
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M10.3 3.9L2.6 17a2 2 0 001.7 3h15.4a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>

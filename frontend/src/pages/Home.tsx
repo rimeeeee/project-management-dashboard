@@ -2,12 +2,10 @@
 import { useState } from "react";
 import Calendar, { calData } from "../components/Calendar";
 import { clamp, dots, fmtMoney, todayISO } from "../lib/format";
-import type { ProjectDetail, ProjectSummary } from "../lib/types";
+import type { ProjectSummary } from "../lib/types";
 
 interface Props {
   projects: ProjectSummary[];
-  // 달력에 할 일 기한을 함께 표시하려면 사업별 할 일이 필요합니다
-  details: Record<string, ProjectDetail>;
   onGo: (projId: string) => void;
   onZoom: (scope: "home", ym: Date, picked: string) => void;
 }
@@ -17,7 +15,7 @@ const ic = (children: React.ReactNode) => (
        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 );
 
-export default function Home({ projects, details, onGo, onZoom }: Props) {
+export default function Home({ projects, onGo, onZoom }: Props) {
   const [ym, setYm] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [picked, setPicked] = useState("");
 
@@ -35,8 +33,8 @@ export default function Home({ projects, details, onGo, onZoom }: Props) {
 
   /* 달력에는 종료된 사업도 그대로 둡니다. 지난 일정을 되짚어 볼 때
      사업 기간 띠가 없으면 무슨 일이었는지 알 수 없습니다. */
-  const withTodos = projects.map((p) => ({ ...p, todos: details[p.id]?.todos ?? [] }));
-  const { events, runs } = calData(withTodos, projects);
+  // 목록에 사업별 할 일이 함께 내려옵니다(달력의 할 일 기한 표시용)
+  const { events, runs } = calData(projects, projects);
 
   const 사업줄 = (p: (typeof projects)[number]) => (
               <tr key={p.id}>

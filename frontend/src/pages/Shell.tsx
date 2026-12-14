@@ -1,10 +1,10 @@
 /* 로그인 뒤 전체 화면 — 프로토타입의 go() / 화면 전환을 옮겼습니다. */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Calendar, { calData } from "../components/Calendar";
 import Modal, { type ModalState } from "../components/Modal";
 import { todayISO } from "../lib/format";
 import Sidebar, { type View } from "../components/Sidebar";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import type { AppSettings, ProjectDetail, ProjectSummary } from "../lib/types";
 import Dashboard from "./Dashboard";
 import Home from "./Home";
@@ -16,6 +16,47 @@ import AnnForm from "../components/AnnForm";
 import type { Ann } from "../lib/annApi";
 
 
+/* ── 화면 주소 ─────────────────────────────────────────────────────
+   화면마다 주소 뒤에 #/... 를 붙입니다.
+
+   전에는 화면 전환을 화면 안에서만 기억해서, 브라우저의 [뒤로] 를 누르면
+   앱을 통째로 빠져나갔고 새로고침하면 늘 첫 화면으로 돌아갔습니다.
+   주소에 화면을 적어 두면 [뒤로]·[앞으로]·새로고침이 앱 안에서 움직이고,
+   특정 사업 화면 주소를 다른 분께 그대로 보낼 수도 있습니다.
+
+     #/              전체 사업 현황
+     #/dash/<id>     사업별 대시보드
+     #/register      신규 사업 등록
+     #/edit/<id>     사업 정보 수정
+     #/reviews       검토중 사업
+     #/ann           사업 현황 (공고)
+
+   # 뒤는 서버로 가지 않으므로 서버 설정을 바꾸지 않아도 됩니다. */
+interface Route {
+  view: View;
+  id?: string;
+  edit?: boolean;
+}
+
+function parseRoute(hash: string = window.location.hash): Route {
+  const [head = "", tail] = hash.replace(/^#\/?/, "").split("/");
+  const id = tail ? decodeURIComponent(tail) : undefined;
+  switch (head) {
+    case "dash": return id ? { view: "dash", id } : { view: "home" };
+    case "edit": return id ? { view: "register", id, edit: true } : { view: "register" };
+    case "register": return { view: "register" };
+    case "ann": return { view: "ann" };
+    case "reviews": return { view: "reviews" };
+    default: return { view: "home" };
+  }
+}
+
+function routeHash(r: Route): string {
+  if (r.view === "dash" && r.id) return `#/dash/${encodeURIComponent(r.id)}`;
+  if (r.view === "register") return r.edit && r.id ? `#/edit/${encodeURIComponent(r.id)}` : "#/register";
+  if (r.view === "ann" || r.view === "reviews") return `#/${r.view}`;
+  return "#/";
+}
 
 interface FullCal {
   scope: "home" | "dash";
@@ -27,13 +68,19 @@ export default function Shell() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [details, setDetails] = useState<Record<string, ProjectDetail>>({});
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [view, setView] = useState<View>("home");
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  // 처음 화면은 주소에서 읽습니다 (새로고침해도 보던 화면에 그대로 있습니다)
+  const [initial] = useState<Route>(() => parseRoute());
+  const [view, setView] = useState<View>(initial.view);
+  const [currentId, setCurrentId] = useState<string | null>(
+    initial.view === "dash" ? initial.id ?? null : null);
+  const currentIdRef = useRef(currentId);
+  currentIdRef.current = currentId;
   const [full, setFull] = useState<FullCal | null>(null);
   const [error, setError] = useState("");
   const [modal, setModal] = useState<ModalState | null>(null);
   // 사업 정보 수정 모드로 들어왔는지 (null 이면 신규 등록)
-  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(
+    initial.edit ? initial.id ?? null : null);
   const [manualDraft, setManualDraft] = useState<string | null>(null);
   // 공고 화면 — 등록·수정 팝업과 불러오기 팝업, 그리고 목록 새로고침 신호
   const [annForm, setAnnForm] = useState<{ ann: Ann | null } | null>(null);
@@ -46,8 +93,11 @@ export default function Shell() {
   // 공고에서 [사업 등록] 을 눌렀을 때 등록 화면에 옮겨 넣을 값
   const [prefill, setPrefill] = useState<Prefill | null>(null);
 
-  // 첫 화면에 필요한 것을 한 번에 받아 둡니다.
-  // 달력에 할 일 기한을 표시하려면 사업별 상세가 필요합니다.
+  /* 첫 화면에 필요한 것은 목록과 설정 두 번이면 됩니다.
+
+     전에는 달력에 할 일 기한을 그리려고 사업마다 상세를 한 번씩 더 받았습니다
+     (사업 7건이면 요청 7번 — 종료된 사업까지). 지금은 목록에 할 일이 함께 오고,
+     상세는 그 사업 화면에 들어갈 때 한 번만 받아 둡니다. */
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -57,9 +107,6 @@ export default function Shell() {
         setProjects(list);
         setSettings(cfg);
         setCurrentId((id) => id ?? (list[0]?.id ?? null));
-        const loaded = await Promise.all(list.map((p) => api.project(p.id)));
-        if (!alive) return;
-        setDetails(Object.fromEntries(loaded.map((d) => [d.id, d])));
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : "불러오지 못했습니다.");
       }
@@ -69,14 +116,41 @@ export default function Shell() {
 
   /* 화면을 옮기면 달력은 이번 달로 되돌립니다. 다른 화면을 다녀왔는데 지난달이
      그대로 떠 있으면 지금 상황을 보고 있다고 착각하기 쉽습니다. */
-  const go = useCallback((next: View, projId?: string) => {
-    setView(next);
-    if (projId) setCurrentId(projId);
-    setFull(null);
+  const applyRoute = useCallback((r: Route) => {
+    setView(r.view);
+    if (r.view === "dash" && r.id) setCurrentId(r.id);
     // 메뉴의 '신규 사업 등록'을 누르면 항상 신규 모드로 시작합니다
-    if (next !== "register") setEditingProjectId(null);
+    setEditingProjectId(r.view === "register" && r.edit && r.id ? r.id : null);
+    setFull(null);
     window.scrollTo({ top: 0 });
   }, []);
+
+  /* 화면을 옮기며 주소에도 남깁니다. replace 는 기록을 늘리지 않고 바꿔 끼웁니다 —
+     저장·삭제·취소 뒤처럼, [뒤로] 로 방금 그 입력 화면에 돌아가면 오히려
+     헷갈리는 경우에 씁니다. */
+  const go = useCallback((next: View, projId?: string,
+                          opts?: { edit?: boolean; replace?: boolean }) => {
+    const r: Route = {
+      view: next,
+      id: projId ?? (next === "dash" ? currentIdRef.current ?? undefined : undefined),
+      edit: opts?.edit,
+    };
+    const hash = routeHash(r);
+    if (window.location.hash !== hash) {
+      if (opts?.replace) window.history.replaceState(null, "", hash);
+      else window.history.pushState(null, "", hash);
+    }
+    applyRoute(r);
+  }, [applyRoute]);
+
+  // 브라우저 [뒤로]·[앞으로]
+  useEffect(() => {
+    // 처음 들어온 주소에 화면 표시가 없으면 '#/' 로 맞춰 둡니다(기록은 늘리지 않습니다)
+    if (!window.location.hash) window.history.replaceState(null, "", "#/");
+    const onPop = () => applyRoute(parseRoute());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [applyRoute]);
 
   // 목록과 상세를 함께 갱신합니다 (왼쪽 사업 목록의 상태 점도 같이 바뀝니다)
   const applyProject = useCallback((next: ProjectDetail) => {
@@ -92,6 +166,27 @@ export default function Shell() {
 
   const detail = currentId ? details[currentId] : undefined;
 
+  /* 지금 화면에 상세가 필요한데 아직 받지 않았으면 받아 옵니다.
+     (사업 대시보드, 사업 정보 수정 — 주소로 바로 들어온 경우도 포함) */
+  const needId = view === "dash" ? currentId : view === "register" ? editingProjectId : null;
+  useEffect(() => {
+    if (!needId || details[needId]) return;
+    let alive = true;
+    api.project(needId)
+      .then((d) => { if (alive) setDetails((m) => ({ ...m, [d.id]: d })); })
+      .catch((e) => {
+        if (!alive) return;
+        if (e instanceof ApiError && e.status === 404) {
+          // 지워진 사업의 주소로 [뒤로] 돌아온 경우 — 첫 화면으로 보냅니다
+          go("home", undefined, { replace: true });
+          setModal({ msg: "사업을 찾을 수 없습니다", sub: "삭제되었거나 주소가 바뀌었습니다.", error: true });
+        } else {
+          setError(e instanceof Error ? e.message : "불러오지 못했습니다.");
+        }
+      });
+    return () => { alive = false; };
+  }, [needId, details, go]);
+
   // '크게 보기' 팝업에 넣을 데이터 — 열어 준 달력의 것을 그대로 씁니다
   const fullData = (() => {
     if (!full) return null;
@@ -102,8 +197,8 @@ export default function Shell() {
         showRunLegend: false,
       };
     }
-    const withTodos = projects.map((p) => ({ ...p, todos: details[p.id]?.todos ?? [] }));
-    return { title: "내 사업 일정", ...calData(withTodos, projects), showRunLegend: true };
+    // 목록에 할 일이 함께 내려오므로 상세를 따로 받지 않아도 됩니다
+    return { title: "내 사업 일정", ...calData(projects, projects), showRunLegend: true };
   })();
 
   return (
@@ -124,7 +219,6 @@ export default function Shell() {
         {view === "home" && (
           <Home
             projects={projects}
-            details={details}
             onGo={(id) => go("dash", id)}
             onZoom={(scope, ym, picked) => setFull({ scope, ym, picked })}
           />
@@ -148,13 +242,17 @@ export default function Shell() {
             onZoom={(scope, ym, picked) => setFull({ scope, ym, picked })}
             onProjectChange={applyProject}
             onModal={openModal}
-            onEdit={() => { setEditingProjectId(detail.id); go("register"); }}
+            onEdit={() => go("register", detail.id, { edit: true })}
           />
         ) : (
           <section className="view on"><div className="empty">사업을 불러오는 중입니다.</div></section>
         ))}
 
-        {view === "register" && (
+        {view === "register" && editingProjectId && !details[editingProjectId] && (
+          <section className="view on"><div className="empty">사업을 불러오는 중입니다.</div></section>
+        )}
+
+        {view === "register" && !(editingProjectId && !details[editingProjectId]) && (
           <Register
             editing={editingProjectId ? details[editingProjectId] ?? null : null}
             prefill={prefill}
@@ -170,7 +268,8 @@ export default function Shell() {
                   .then(() => setReviewReload((n) => n + 1))
                   .catch(() => { /* 지우지 못해도 사업 등록은 끝났습니다 */ });
               }
-              go("dash", saved.id);
+              // 등록·수정 화면은 기록에서 바꿔 끼워, 뒤로가기로 다시 열리지 않게 합니다.
+              go("dash", saved.id, { replace: true });
               openModal(msg, sub);
             }}
             onDeleted={(name) => {
@@ -182,14 +281,14 @@ export default function Shell() {
                 setCurrentId(next[0]?.id ?? null);
                 return next;
               });
-              go("home");
+              go("home", undefined, { replace: true });
               openModal("삭제되었습니다", name);
             }}
             onCancel={() => {
               const id = editingProjectId;
               setEditingProjectId(null);
               setPrefill(null);
-              if (id) go("dash", id); else go("home");
+              if (id) go("dash", id, { replace: true }); else go("home", undefined, { replace: true });
             }}
             onModal={openModal}
           />
