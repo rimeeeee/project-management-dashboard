@@ -50,7 +50,6 @@ NOTE = {
  "scripts/set_password.py": "비밀번호 변경",
  "scripts/ntis_backfill.py": "NTIS 지난 공고 채우기",
  "scripts/make_package.sh": "서버에 올릴 파일만 모아 압축",
- "scripts/fetch_fonts.py": "글꼴 내려받기",
  "scripts/dev.sh": "개발 서버 실행 (macOS·Linux)",
  "scripts/dev.ps1": "개발 서버 실행 (Windows)",
  "scripts/release.ps1": "서버에 올릴 준비 (Windows)",

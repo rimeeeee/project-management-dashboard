@@ -259,7 +259,7 @@ export default function Meetings({ projectId, onModal }: Props) {
             <div className="f">
               <label htmlFor="mtTitle">회의명 *</label>
               <div className="mt-title-row">
-                <input id="mtTitle" value={v.title} placeholder="예: 1차 콘텐츠 기획 회의"
+                <input id="mtTitle" value={v.title}
                        onChange={(e) => setV({ ...v, title: e.target.value })} />
                 <button type="button" className="mini-btn" disabled={aiBusy || !v.title.trim()}
                         onClick={() => void 제목제안()}>제목 다듬기</button>
@@ -304,20 +304,20 @@ export default function Meetings({ projectId, onModal }: Props) {
             <div className="f2">
               <div className="f">
                 <label htmlFor="mtPlace">장소</label>
-                <input id="mtPlace" value={v.place} placeholder="예: 본관 3층 회의실"
+                <input id="mtPlace" value={v.place}
                        onChange={(e) => setV({ ...v, place: e.target.value })} />
               </div>
               <div className="f">
                 <label htmlFor="mtWriter">작성자</label>
-                <input id="mtWriter" value={v.writer} placeholder="예: 홍길동"
+                <input id="mtWriter" value={v.writer}
                        onChange={(e) => setV({ ...v, writer: e.target.value })} />
               </div>
             </div>
 
             <div className="f">
-              <label htmlFor="mtAtt">참석자</label>
+              <label htmlFor="mtAtt">참석자 <span className="hint">이름을 적고 Enter · 쉼표로 여러 명</span></label>
               <div className="mt-title-row">
-                <input id="mtAtt" value={attendeeText} placeholder="이름을 적고 Enter (쉼표로 여러 명)"
+                <input id="mtAtt" value={attendeeText}
                        onChange={(e) => setAttendeeText(e.target.value)}
                        onKeyDown={(e) => {
                          if (e.key === "Enter") { e.preventDefault(); addAttendee(); }
@@ -341,14 +341,13 @@ export default function Meetings({ projectId, onModal }: Props) {
 
             <div className="f">
               <label htmlFor="mtMemo">추가 메모 <span className="hint">AI 가 이 낱말을 녹여서 씁니다</span></label>
-              <input id="mtMemo" value={v.memo} placeholder="예: 초등 저학년, 2학기 일정, 보건교사 협조"
+              <input id="mtMemo" value={v.memo}
                      onChange={(e) => setV({ ...v, memo: e.target.value })} />
             </div>
 
             <div className="f">
               <label htmlFor="mtAmt">금액 (원)</label>
               <input id="mtAmt" inputMode="numeric" value={amountText}
-                     placeholder="없으면 비워 둡니다"
                      onChange={(e) => setAmountText(commas(onlyDigits(e.target.value)))} />
               {Number(onlyDigits(amountText)) > 0 && (
                 <div className="hint">{fmtMoney(Number(onlyDigits(amountText)))}</div>
@@ -360,7 +359,6 @@ export default function Meetings({ projectId, onModal }: Props) {
           <div className="mt-bullets">
             <div className="mt-bullets-head">
               <b>회의내용</b>
-              <span className="hint">{v.bullets.length}줄 · 눌러서 고칩니다</span>
               <button type="button" className="btn-ai" disabled={aiBusy || !v.title.trim()}
                       onClick={() => void 초안만들기()}>
                 {aiBusy ? "만드는 중…" : "AI 생성"}
@@ -415,7 +413,6 @@ export default function Meetings({ projectId, onModal }: Props) {
           <div className="mt-steps">
             <div className="mt-bullets-head">
               <b>요청 및 예정 사항</b>
-              <span className="hint">{v.nextSteps.length}줄 · 회의내용을 바탕으로 씁니다</span>
               <button type="button" className="btn-ai"
                       disabled={stepBusy || !v.title.trim() || v.bullets.filter((b) => b.trim()).length === 0}
                       onClick={() => void 예정만들기()}>
