@@ -17,14 +17,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 # settings 는 아래 설정값 변수(settings = get_settings())와 이름이 겹치므로 별칭을 씁니다
 from app.api import announcements, auth, entries, meetings, projects, register, reviews
 from app.api import settings as settings_api
 from app import __version__
-from app.core.config import ROOT, get_settings
+from app.core.config import ROOT, Settings, get_settings
 
 log = logging.getLogger("bizdash")
 settings = get_settings()
@@ -129,6 +129,42 @@ def health() -> JSONResponse:
 # 받아 index.html 을 돌려주므로, 없는 API 주소도 200 에 HTML 이 와서
 # 화면 쪽에서 "JSON 인 줄 알았는데" 하며 엉뚱한 오류가 납니다.
 # ---------------------------------------------------------------------
+def app_config_js(s: Settings) -> str:
+    """
+    화면이 맨 먼저 읽는 실행 설정(/app-config.js).
+
+    화면은 API 포트를 빌드할 때 박아 넣습니다(VITE_API_PORT). 그러면 포트 구성을
+    바꿀 때마다 다시 빌드해야 하고, 다른 포트로 띄워 보면 화면만 뜨고 자료가
+    오지 않습니다. 서버가 켜질 때 정해진 값을 여기서 알려 주면 그 값이 이깁니다.
+
+      ROLE=all              → 화면과 API 가 같은 곳이니 포트를 비웁니다
+      ROLE=web + API_PORT   → 그 포트
+      그 밖(API_PORT 없음)  → 아무것도 덮어쓰지 않습니다 = 빌드 값을 그대로 씀
+                              (지금까지와 똑같이 동작합니다)
+    """
+    if s.role == "all":
+        port: str | None = ""
+    elif s.role == "web" and s.api_port:
+        port = s.api_port
+    else:
+        port = None
+    if port is None:
+        return "/* 실행 설정 없음: 빌드할 때 정한 API 포트를 씁니다 */\n"
+    return f'window.__BIZDASH__ = {{"apiPort": "{port}"}};\n'
+
+
+if settings.serves_web:
+    # 아래 /{full_path:path} 보다 먼저 등록해야 합니다(dist 안의 빈 파일보다 우선).
+    @app.get("/app-config.js", include_in_schema=False)
+    def app_config() -> Response:
+        return Response(
+            app_config_js(settings),
+            media_type="application/javascript",
+            # 설정을 바꾸고 서버를 다시 켜면 바로 반영되어야 합니다
+            headers={"Cache-Control": "no-store"},
+        )
+
+
 if settings.serves_web and DIST.is_dir():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
 
