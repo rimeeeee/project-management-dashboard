@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Pager from "../components/Pager";
 import { annApi, type Ann, type AnnPage, type CollectorStatus } from "../lib/annApi";
+import { useAuth } from "../lib/auth";
 import { fmtMoney } from "../lib/format";
 import type { AppSettings } from "../lib/types";
 import "../styles/pager.css";
@@ -41,6 +42,7 @@ interface Props {
 export default function Announcements({
   settings, onSettings, onModal, onEditAnn, onToProject, onFacets, reloadToken,
 }: Props) {
+  const { canEdit } = useAuth();
   const f = settings.ann_filter;
   const [data, setData] = useState<AnnPage | null>(null);
   const [collector, setCollector] = useState<CollectorStatus | null>(null);
@@ -135,6 +137,12 @@ export default function Announcements({
 
   async function saveFilter(next: Partial<AppSettings["ann_filter"]>) {
     const body = { include: f.include, ministries: f.ministries, amount: f.amount, ...next };
+    /* 관심 조건은 팀이 함께 쓰는 저장값입니다. 보기 전용이면 저장하지 않고
+       이 화면에서만 바꿔 봅니다 — 걸러 보는 것까지 막을 까닭은 없습니다. */
+    if (!canEdit) {
+      onSettings({ ...settings, ann_filter: body });
+      return;
+    }
     try {
       const saved = await annApi.setFilter(body);
       onSettings({ ...settings, ann_filter: saved });
@@ -208,10 +216,10 @@ export default function Announcements({
         <span className={"dot" + (last ? (문제있음 ? " stale" : "") : " none")} />
         <span>마지막 수집 <b style={{ color: "var(--ink-2)" }}>{마지막수집}</b></span>
         <span className="spacer" />
-        <button type="button" className="mini-btn" onClick={runCollector} disabled={busy}>
+        <button type="button" className="mini-btn edit-only" onClick={runCollector} disabled={busy}>
           {busy ? "수집 중…" : "지금 수집"}
         </button>
-        <button type="button" className="btn-add-ann" style={{ marginLeft: 0 }}
+        <button type="button" className="btn-add-ann edit-only" style={{ marginLeft: 0 }}
                 onClick={() => onEditAnn(null)}>+ 공고 추가</button>
       </div>
 
@@ -365,12 +373,12 @@ export default function Announcements({
                   <td className="num cellnum">{a.amount ? fmtMoney(a.amount) : "-"}</td>
                   <td>
                     <div className="ann-acts">
-                      <button type="button" className={"star" + (a.fav ? " on" : "")}
+                      <button type="button" className={"star edit-lock" + (a.fav ? " on" : "")}
                               onClick={() => toggleFav(a)}>{a.fav ? "★" : "☆"}</button>
-                      <button type="button" className="mini-btn" onClick={() => onToProject(a)}>검토 목록에 넣기</button>
-                      <button type="button" className="mini-btn" onClick={() => onEditAnn(a)}>수정</button>
+                      <button type="button" className="mini-btn edit-only" onClick={() => onToProject(a)}>검토 목록에 넣기</button>
+                      <button type="button" className="mini-btn edit-only" onClick={() => onEditAnn(a)}>수정</button>
                       {a.source === "manual" && (
-                        <button type="button" className="mini-btn danger" onClick={() => removeAnn(a)}>삭제</button>
+                        <button type="button" className="mini-btn danger edit-only" onClick={() => removeAnn(a)}>삭제</button>
                       )}
                     </div>
                   </td>
@@ -413,15 +421,15 @@ export default function Announcements({
                 {a.source === "manual" && <span className="src-tag">직접 등록</span>}
               </div>
               <div className="ann-acts">
-                <button type="button" className={"star" + (a.fav ? " on" : "")}
+                <button type="button" className={"star edit-lock" + (a.fav ? " on" : "")}
                         onClick={() => toggleFav(a)}>{a.fav ? "★ 관심" : "☆ 관심"}</button>
-                <button type="button" className="mini-btn" onClick={() => onToProject(a)}>검토 목록에 넣기</button>
-                <button type="button" className="mini-btn" onClick={() => onEditAnn(a)}>수정</button>
+                <button type="button" className="mini-btn edit-only" onClick={() => onToProject(a)}>검토 목록에 넣기</button>
+                <button type="button" className="mini-btn edit-only" onClick={() => onEditAnn(a)}>수정</button>
                 {/* 수집된 공고는 지워도 다음 수집 때 되살아나므로 삭제 버튼을 두지
                     않습니다 (기관 목록에 있는 한 다시 들어옵니다). 삭제는 직접
                     등록·수정해서 '직접 등록' 표가 붙은 공고에만 보입니다. */}
                 {a.source === "manual" && (
-                  <button type="button" className="mini-btn danger" onClick={() => removeAnn(a)}>삭제</button>
+                  <button type="button" className="mini-btn danger edit-only" onClick={() => removeAnn(a)}>삭제</button>
                 )}
               </div>
             </div>

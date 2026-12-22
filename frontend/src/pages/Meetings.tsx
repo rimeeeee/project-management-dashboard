@@ -246,8 +246,8 @@ export default function Meetings({ projectId, onModal }: Props) {
   return (
     <section className="view on">
       <div className="mt-grid">
-        {/* ── 작성 ── */}
-        <div className="card">
+        {/* ── 작성 ── (보기 전용이면 감춥니다) */}
+        <div className="card edit-only">
           <h2>{editingId ? "회의록 수정" : "새 회의록"}
             {editingId && (
               <button type="button" className="mini-btn" style={{ marginLeft: "auto" }}
@@ -536,8 +536,8 @@ export default function Meetings({ projectId, onModal }: Props) {
                 </div>
                 <div className="mt-item-acts">
                   <a className="mini-btn" href={meetingApi.docxUrl(projectId, m.id)}>문서 받기</a>
-                  <button type="button" className="mini-btn" onClick={() => edit(m)}>수정</button>
-                  <button type="button" className="mini-btn danger" onClick={() => remove(m)}>삭제</button>
+                  <button type="button" className="mini-btn edit-only" onClick={() => edit(m)}>수정</button>
+                  <button type="button" className="mini-btn danger edit-only" onClick={() => remove(m)}>삭제</button>
                 </div>
               </div>
             ))}

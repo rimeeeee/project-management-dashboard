@@ -1,5 +1,5 @@
 ﻿# 개발용 — 백엔드(8000)와 프론트엔드(5173)를 함께 띄웁니다. (Windows / PowerShell)
-# 화면은 http://localhost:5173 에서 봅니다.
+# 화면은 http://localhost:5173 에서 봅니다 (certs 폴더에 인증서가 있으면 https).
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 #
@@ -24,14 +24,26 @@ if (-not (Test-Path $py)) {
 # 콘솔 기본이 cp949 라 이걸 켜지 않으면 한글 로그에서 서버가 멈춥니다.
 $env:PYTHONUTF8 = "1"
 
-$back = Start-Process -FilePath $py `
-    -ArgumentList "-m", "uvicorn", "app.main:app", "--reload", "--port", "8000" `
+# 인증서가 있으면 https 로 띄웁니다 (만드는 법: python scripts\make_cert.py).
+# frontend/vite.config.ts 도 같은 파일을 보고 화면을 https 로 띄웁니다.
+$crt = Join-Path $PWD "certs\server.crt"
+$key = Join-Path $PWD "certs\server.key"
+$tls = (Test-Path $crt) -and (Test-Path $key)
+$scheme = if ($tls) { "https" } else { "http" }
+
+$backArgs = @("-m", "uvicorn", "app.main:app", "--reload", "--port", "8000")
+if ($tls) {
+    # 경로에 띄어쓰기가 있을 수 있어 따옴표로 감쌉니다
+    $backArgs += @("--ssl-certfile", "`"$crt`"", "--ssl-keyfile", "`"$key`"")
+}
+
+$back = Start-Process -FilePath $py -ArgumentList $backArgs `
     -WorkingDirectory (Join-Path $PWD "backend") -NoNewWindow -PassThru
 $front = Start-Process -FilePath "npm.cmd" -ArgumentList "run", "dev" `
     -WorkingDirectory (Join-Path $PWD "frontend") -NoNewWindow -PassThru
 
 Write-Host ""
-Write-Host "백엔드 http://localhost:8000  ·  화면 http://localhost:5173"
+Write-Host "백엔드 ${scheme}://localhost:8000  ·  화면 ${scheme}://localhost:5173"
 Write-Host "멈추려면 Ctrl+C 를 누르세요."
 Write-Host ""
 

@@ -4,6 +4,7 @@ import App from "./App";
 import "./styles/prototype.css";
 import "./styles/overrides.css";
 import "./styles/typography.css";
+import "./styles/theme.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

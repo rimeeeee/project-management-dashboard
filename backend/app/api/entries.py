@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.core.calc import STAGES, today
 from app.core.periods import period_list, period_of
-from app.core.security import require_session
+from app.api.projects import team_project
+from app.core.security import Viewer, require_session
 from app.db.session import get_db
 from app.models import Project, ProjectStageNote, ProjectTodo
 from app.services import entries as svc
@@ -23,11 +24,11 @@ router = APIRouter(
 )
 
 
-def get_project(project_id: str, db: Session = Depends(get_db)) -> Project:
-    p = db.get(Project, project_id)
-    if p is None:
-        raise HTTPException(status_code=404, detail="사업을 찾을 수 없습니다.")
-    return p
+def get_project(
+    project_id: str,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> Project:
+    return team_project(db, viewer, project_id)
 
 
 # ------------------------------------------------------------------ 회차 목록

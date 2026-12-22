@@ -20,8 +20,9 @@ ROOT = Path(__file__).resolve().parents[3]
 # 서버가 UTC 로 돌면 밤 9시부터 다음 날로 판정되므로 한국 시간으로 고정합니다.
 KST = ZoneInfo("Asia/Seoul")
 
-# .env 에 APP_PASSWORD_HASH 를 넣지 않았을 때 쓰는 개발용 비밀번호.
-# 서버 시작 시 경고를 띄웁니다.
+# 계정이 하나도 없는 서버를 처음 켤 때, 첫 관리자(admin)에게 주는 비밀번호.
+# .env 에 APP_PASSWORD_HASH(예전 공용 비밀번호)가 있으면 그쪽을 이어받습니다.
+# 어느 쪽이든 처음 들어오면 새 비밀번호를 정해야 합니다 — app/db/upgrade.py
 DEV_PASSWORD = "bizdash2026"
 
 
@@ -32,6 +33,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite+pysqlite:///./data/bizdash.db"
 
+    # 예전 공용 비밀번호의 해시. 첫 관리자를 만들 때 한 번만 씁니다.
     app_password_hash: str = ""
     secret_key: str = "dev-only-insecure-key-change-me"
     session_hours: int = 12

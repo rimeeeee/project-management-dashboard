@@ -60,6 +60,11 @@ class Project(Base):
 
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
+    # 어느 팀의 사업인지. 같은 팀 사람끼리만 봅니다.
+    team_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teams.id"), nullable=True, index=True
+    )
+
     created_by: Mapped[str] = mapped_column(String(60), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_by: Mapped[str] = mapped_column(String(60), default="")
@@ -400,10 +405,19 @@ class Announcement(Base):
 
 
 class AnnouncementFavorite(Base):
-    """관심(★) 등록한 공고. 계정이 없으므로 팀 전체가 함께 봅니다."""
+    """
+    관심(★) 등록한 공고. 팀마다 따로 둡니다.
 
-    __tablename__ = "announcement_favorites"
+    계정이 없던 때에는 표 이름이 announcement_favorites 였고 모두가 함께 봤습니다.
+    팀이 생기면서 (팀, 공고) 한 쌍이 한 줄인 새 표로 옮겼습니다.
+    옮기는 일은 app/db/upgrade.py 가 합니다.
+    """
 
+    __tablename__ = "announcement_team_favorites"
+
+    team_id: Mapped[int] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True
+    )
     announcement_id: Mapped[str] = mapped_column(
         ForeignKey("announcements.id", ondelete="CASCADE"), primary_key=True
     )
@@ -416,8 +430,10 @@ class AnnouncementFavorite(Base):
 class AppSetting(Base):
     """
     화면 설정 한 칸씩. 지금 쓰는 것:
-      ann_filter  — 공고 관심 조건 {include, ministries, amount}
-      manual_url  — 사업 매뉴얼 문서 주소
+      ann_filter:<팀 번호>  — 공고 관심 조건 {include, ministries, amount}
+      manual_url:<팀 번호>  — 사업 매뉴얼 문서 주소
+
+    팀마다 따로 두려고 키 뒤에 팀 번호를 붙입니다.
     """
 
     __tablename__ = "app_settings"
@@ -563,6 +579,125 @@ class Review(Base):
 
     # 어느 공고에서 왔는지. 같은 공고를 두 번 올리지 않으려고 둡니다.
     announcement_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+
+    # 어느 팀의 검토 목록인지
+    team_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teams.id"), nullable=True, index=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
+# ---------------------------------------------------------------------
+# 팀과 계정
+# ---------------------------------------------------------------------
+class Team(Base):
+    """팀(부서). 같은 팀 사람은 같은 사업 · 검토 목록 · 회의록을 봅니다."""
+
+    __tablename__ = "teams"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class User(Base):
+    """
+    계정.
+
+    권한(role)은 세 가지입니다.
+      member   팀원    — 우리 팀 자료를 보기만 합니다
+      manager  담당자  — 우리 팀 자료를 등록 · 수정 · 삭제합니다
+      admin    관리자  — 담당자가 하는 일 + 계정 · 팀 관리, 다른 팀 자료 보기
+
+    계정은 관리자가 만듭니다. 스스로 가입하는 길은 없습니다.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # 로그인 아이디. 소문자로 저장합니다.
+    username: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(60), default="")
+    # 비밀번호는 저장하지 않고 argon2 해시만 둡니다.
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(10), default="member")
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)
+
+    # 사용 중지한 계정은 로그인할 수 없습니다. 지우지 않고 남겨 두는 까닭은
+    # '누가 올린 요청인지' 같은 기록이 끊기지 않게 하려는 것입니다.
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # 임시 비밀번호 상태. 들어오면 새 비밀번호부터 정해야 합니다.
+    must_change: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    # 비밀번호를 연달아 틀린 횟수와 잠금.
+    #   locked        — 관리자가 비밀번호를 초기화해야 풀립니다
+    #   locked_until  — 관리자 계정만 씁니다. 관리자까지 영영 잠기면 풀어 줄
+    #                   사람이 없으므로 일정 시간 뒤 저절로 풀립니다
+    failed_count: Mapped[int] = mapped_column(Integer, default=0)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    locked_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    team: Mapped[Team] = relationship()
+
+
+# ---------------------------------------------------------------------
+# 고객 지원 — 공지사항 · 릴리즈 노트 · 버그&개선요청
+# ---------------------------------------------------------------------
+class SupportPost(Base):
+    """공지사항과 릴리즈 노트. 관리자만 올리고 모든 팀이 함께 봅니다."""
+
+    __tablename__ = "support_posts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(10), index=True)        # notice / release
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, default="")
+    version: Mapped[str] = mapped_column(String(30), default="")     # 릴리즈 노트의 버전
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)     # 공지 맨 위 고정
+    author_name: Mapped[str] = mapped_column(String(60), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
+class SupportTicket(Base):
+    """
+    버그 신고와 개선 요청. 누구나 올리고 관리자가 답합니다.
+
+    올린 사람은 자기 것만 보고, 관리자는 전부 봅니다.
+    이름과 팀은 올릴 때의 값을 따로 적어 둡니다 — 계정을 지우거나 팀을 옮겨도
+    '누가 어느 팀에서 올린 요청인지' 가 남아야 합니다.
+    """
+
+    __tablename__ = "support_tickets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(10), default="bug")     # bug / idea
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open / doing / done
+
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    author_name: Mapped[str] = mapped_column(String(60), default="")
+    team_name: Mapped[str] = mapped_column(String(80), default="")
+
+    answer: Mapped[str] = mapped_column(Text, default="")
+    answered_by: Mapped[str] = mapped_column(String(60), default="")
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(

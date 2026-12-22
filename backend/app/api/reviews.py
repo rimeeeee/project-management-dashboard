@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.core.security import require_session
+from app.core.security import Viewer, require_session
 from app.core.timeutil import kst_iso
 from app.db.session import get_db
 from app.models import Review
@@ -99,42 +99,56 @@ def _clean(body: ReviewIn) -> dict[str, Any]:
 
 
 @router.get("")
-def list_reviews(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    rows = db.query(Review).order_by(Review.created_at.desc()).all()
+def list_reviews(
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> list[dict[str, Any]]:
+    rows = (
+        db.query(Review).filter(Review.team_id == viewer.team_id)
+        .order_by(Review.created_at.desc()).all()
+    )
     return [_out(r) for r in rows]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_review(body: ReviewIn, db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_review(
+    body: ReviewIn,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> dict[str, Any]:
     data = _clean(body)
 
     # 같은 공고를 두 번 올리지 않습니다. 목록에 똑같은 줄이 쌓이면
     # 어느 것이 최신인지 알 수 없어집니다.
     aid = data["announcement_id"]
     if aid:
-        already = db.query(Review).filter(Review.announcement_id == aid).one_or_none()
+        # 팀마다 따로 봅니다 — 다른 팀이 먼저 담았다고 우리 팀이 못 담으면 안 됩니다.
+        already = (
+            db.query(Review)
+            .filter(Review.announcement_id == aid, Review.team_id == viewer.team_id)
+            .first()
+        )
         if already is not None:
             raise bad("이미 검토 목록에 있는 공고입니다.")
 
-    r = Review(**data)
+    r = Review(**data, team_id=viewer.team_id)
     db.add(r)
     db.commit()
     db.refresh(r)
     return _out(r)
 
 
-def _get(db: Session, review_id: int) -> Review:
+def _get(db: Session, review_id: int, viewer: Viewer) -> Review:
     r = db.get(Review, review_id)
-    if r is None:
+    if r is None or r.team_id != viewer.team_id:
         raise HTTPException(status_code=404, detail="검토 항목을 찾지 못했습니다.")
     return r
 
 
 @router.put("/{review_id}")
 def update_review(
-    review_id: int, body: ReviewIn, db: Session = Depends(get_db)
+    review_id: int, body: ReviewIn,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
 ) -> dict[str, Any]:
-    r = _get(db, review_id)
+    r = _get(db, review_id, viewer)
     for k, v in _clean(body).items():
         setattr(r, k, v)
     db.commit()
@@ -143,6 +157,9 @@ def update_review(
 
 
 @router.delete("/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_review(review_id: int, db: Session = Depends(get_db)) -> None:
-    db.delete(_get(db, review_id))
+def delete_review(
+    review_id: int,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> None:
+    db.delete(_get(db, review_id, viewer))
     db.commit()

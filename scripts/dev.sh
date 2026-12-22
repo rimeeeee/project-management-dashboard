@@ -17,7 +17,14 @@ if [ ! -x "$PY" ]; then
   exit 1
 fi
 
+# 인증서가 있으면 https 로 띄웁니다 (만드는 법: python scripts/make_cert.py).
+# frontend/vite.config.ts 도 같은 파일을 보고 화면을 https 로 띄웁니다.
+TLS=()
+if [ -f certs/server.crt ] && [ -f certs/server.key ]; then
+  TLS=(--ssl-certfile "$PWD/certs/server.crt" --ssl-keyfile "$PWD/certs/server.key")
+fi
+
 trap 'kill 0' EXIT
-( cd backend && "$PY" -m uvicorn app.main:app --reload --port 8000 ) &
+( cd backend && "$PY" -m uvicorn app.main:app --reload --port 8000 ${TLS[@]+"${TLS[@]}"} ) &
 ( cd frontend && npm run dev ) &
 wait
