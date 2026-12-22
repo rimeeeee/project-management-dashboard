@@ -15,13 +15,15 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 # settings 는 아래 설정값 변수(settings = get_settings())와 이름이 겹치므로 별칭을 씁니다
-from app.api import announcements, auth, entries, meetings, projects, register, reviews
+from app.api import (
+    admin, announcements, auth, entries, meetings, projects, register, reviews, support,
+)
 from app.api import settings as settings_api
 from app import __version__
 from app.core.config import ROOT, Settings, get_settings
@@ -53,19 +55,27 @@ def ensure_tables() -> None:
     if made:
         log.info("표 %d개를 새로 만들었습니다.", len(made))
 
+    # 팀 · 계정 구조로 옮깁니다(칸 더하기, 기본 팀, 첫 관리자). 이미 됐으면 아무 일도
+    # 하지 않습니다. alembic 을 빠뜨린 서버에서도 화면이 죽지 않게 여기서도 부릅니다.
+    from app.db import upgrade
+
+    with engine.begin() as conn:
+        upgrade.apply(conn)
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s  %(levelname)-7s %(name)s  %(message)s"
     )
-    if settings.using_dev_password:
-        log.warning(
-            "APP_PASSWORD_HASH 가 비어 있어 개발용 기본 비밀번호로 동작합니다. "
-            "운영에 올리기 전에 scripts/set_password.py 로 비밀번호를 설정하세요."
-        )
     if settings.secret_key.startswith("dev-only"):
         log.warning("SECRET_KEY 가 기본값입니다. 운영에 올리기 전에 반드시 바꾸세요.")
+    if not settings.cookie_secure:
+        # 서버가 스스로 https 인지 알 방법이 없어(앞단이 대신 받을 수도 있음) 알려만 줍니다.
+        log.warning(
+            "COOKIE_SECURE 가 false 입니다. https 로 서비스한다면 true 로 바꾸세요. "
+            "http 로 쓰면 비밀번호와 로그인 쿠키가 암호화되지 않고 오갑니다."
+        )
     log.info("역할(ROLE): %s", settings.role)
     # web 역할은 화면 파일만 내보내므로 데이터베이스를 쓰지 않습니다.
     # 여기서 붙으면 쓰지도 않을 연결을 잡고, DB 가 늦게 뜨면 괜히 못 켜집니다.
@@ -81,6 +91,29 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="사업관리 대시보드", version=__version__, lifespan=lifespan)
+
+
+# 브라우저에게 주는 보안 지시. 화면·API 어느 응답에나 붙입니다.
+#   nosniff      올린 파일을 브라우저가 멋대로 스크립트로 해석하지 못하게
+#   DENY         다른 사이트가 이 화면을 틀(iframe) 안에 넣어 클릭을 가로채지 못하게
+#   same-origin  밖으로 나가는 링크에 이 서버의 주소를 흘리지 않게
+# HSTS(https 만 쓰라는 지시)는 일부러 넣지 않습니다. 브라우저가 IP 주소에는
+# 적용하지 않고, PC 이름으로 들어온 경우에는 그 PC 의 다른 포트(http 로 도는
+# 다른 프로그램)까지 막아 버립니다.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for key, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(key, value)
+    return response
+
 
 if settings.cors_list:
     app.add_middleware(
@@ -104,6 +137,8 @@ if settings.serves_api:
     app.include_router(announcements.collector_router)
     app.include_router(announcements.filter_router)
     app.include_router(settings_api.router)
+    app.include_router(admin.router)
+    app.include_router(support.router)
 
 
 # 두 역할 모두 /api/health 로 살아 있는지 확인할 수 있게 해 둡니다.

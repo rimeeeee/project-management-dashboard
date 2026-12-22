@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.security import require_session
+from app.core.security import Viewer, require_session
 from app.db.session import get_db
 from app.models import AppSetting
 
@@ -22,9 +22,14 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 
 
 @router.get("")
-def read_settings(db: Session = Depends(get_db)) -> dict[str, Any]:
-    stored = {s.key: s.value for s in db.query(AppSetting).all()}
-    out = {key: stored.get(key, default) for key, default in DEFAULTS.items()}
+def read_settings(
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> dict[str, Any]:
+    # 설정은 팀마다 따로 둡니다. 저장 키는 '이름:팀 번호' 입니다.
+    out = {}
+    for key, default in DEFAULTS.items():
+        row = db.get(AppSetting, f"{key}:{viewer.team_id}")
+        out[key] = row.value if row is not None else default
     # 프로토타입 이관 때 빈 주소가 저장된 경우가 있어, 비어 있으면 기본 주소를 보여 줍니다
     if not (out["manual_url"] or {}).get("url"):
         out["manual_url"] = DEFAULTS["manual_url"]

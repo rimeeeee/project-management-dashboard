@@ -51,6 +51,12 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ConflictError((await res.json()) as ConflictInfo);
   }
 
+  // 쓰는 도중 로그인이 풀렸습니다 — 로그인 화면으로 돌려보냅니다.
+  // (로그인 화면 자체의 요청은 빼야 '비밀번호가 틀렸다' 는 안내가 보입니다)
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
+    window.dispatchEvent(new Event("bizdash:unauthorized"));
+  }
+
   if (!res.ok) {
     let detail = `요청을 처리하지 못했습니다. (${res.status})`;
     try {
@@ -70,13 +76,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 import type { AppSettings, Entry, PeriodOption, ProjectDetail, ProjectSummary } from "./types";
 
-export interface SessionInfo {
-  authenticated: boolean;
-  using_default_password: boolean;
-}
-
 export const api = {
-  session: () => request<SessionInfo>("/api/auth/session"),
   projects: () => request<ProjectSummary[]>("/api/projects"),
   project: (id: string) => request<ProjectDetail>(`/api/projects/${encodeURIComponent(id)}`),
   settings: () => request<AppSettings>("/api/settings"),
@@ -146,12 +146,6 @@ export const api = {
     request<ProjectDetail>(
       `/api/projects/${encodeURIComponent(pid)}/todos/${encodeURIComponent(todoId)}`,
       { method: "DELETE" }),
-  login: (password: string, remember: boolean) =>
-    request<SessionInfo>("/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ password, remember }),
-    }),
-  logout: () => request<SessionInfo>("/api/auth/logout", { method: "POST" }),
 };
 
 export interface SaveEntryBody {

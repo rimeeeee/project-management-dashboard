@@ -19,7 +19,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.periods import BIWEEKLY, MONTHLY, WEEKLY
-from app.core.security import require_session
+from app.api.projects import team_project
+from app.core.security import Viewer, require_session
 from app.db.session import get_db
 from app.models import (
     AppSetting,
@@ -196,12 +197,16 @@ def _set_lists(db: Session, p: Project, c: Cleaned, done_by_name: dict[str, bool
 
 
 @router.post("")
-def create_project(body: ProjectIn, db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_project(
+    body: ProjectIn,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> dict[str, Any]:
     c = clean(body)
     p = Project(
         id=f"p{int(datetime.now().timestamp() * 1000)}",
         stage=0,
-        sort_order=db.query(Project).count(),
+        team_id=viewer.team_id,
+        sort_order=db.query(Project).filter(Project.team_id == viewer.team_id).count(),
     )
     _set_basics(p, c)
     _set_lists(db, p, c, {})
@@ -214,10 +219,11 @@ def create_project(body: ProjectIn, db: Session = Depends(get_db)) -> dict[str, 
 
 
 @router.put("/{project_id}")
-def update_project(project_id: str, body: ProjectIn, db: Session = Depends(get_db)) -> dict[str, Any]:
-    p = db.get(Project, project_id)
-    if p is None:
-        raise HTTPException(status_code=404, detail="사업을 찾을 수 없습니다.")
+def update_project(
+    project_id: str, body: ProjectIn,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> dict[str, Any]:
+    p = team_project(db, viewer, project_id)
 
     c = clean(body)
 
@@ -238,10 +244,11 @@ def update_project(project_id: str, body: ProjectIn, db: Session = Depends(get_d
 
 
 @router.delete("/{project_id}")
-def delete_project(project_id: str, db: Session = Depends(get_db)) -> dict[str, str]:
-    p = db.get(Project, project_id)
-    if p is None:
-        raise HTTPException(status_code=404, detail="사업을 찾을 수 없습니다.")
+def delete_project(
+    project_id: str,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> dict[str, str]:
+    p = team_project(db, viewer, project_id)
     name = p.name
     db.delete(p)
     db.commit()
@@ -257,7 +264,10 @@ settings_router = APIRouter(prefix="/api/settings", tags=["settings"], dependenc
 
 
 @settings_router.patch("/manual-url")
-def set_manual_url(body: ManualIn, db: Session = Depends(get_db)) -> dict[str, str]:
+def set_manual_url(
+    body: ManualIn,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> dict[str, str]:
     """
     노션 등 사업 매뉴얼 문서 주소를 하나 저장해 두고 메뉴에서 바로 엽니다.
     http(s) 가 없으면 붙여 줍니다 — 주소만 적어 넣는 경우가 많습니다.
@@ -265,9 +275,10 @@ def set_manual_url(body: ManualIn, db: Session = Depends(get_db)) -> dict[str, s
     url = body.url.strip()
     if url and not url.startswith(("http://", "https://")):
         url = "https://" + url
-    row = db.get(AppSetting, "manual_url")
+    key = f"manual_url:{viewer.team_id}"       # 매뉴얼 주소는 팀마다 따로 둡니다
+    row = db.get(AppSetting, key)
     if row is None:
-        row = AppSetting(key="manual_url", value={"url": url})
+        row = AppSetting(key=key, value={"url": url}, updated_by=viewer.name)
         db.add(row)
     else:
         row.value = {"url": url}

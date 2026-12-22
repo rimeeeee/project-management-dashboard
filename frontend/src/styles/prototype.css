@@ -285,7 +285,7 @@ table.tbl td.act{color:var(--ink)}
 .btn-cancel{margin-top:8px;width:100%;border:1px solid var(--line-strong);border-radius:9px;padding:9px;font-size:15.6px;color:var(--ink-2);display:none}
 .btn-cancel.on{display:block}
 .btn-cancel:hover{background:var(--surface-2)}
-.form-err{font-size:14.4px;color:var(--crit-ink);margin-top:8px;display:none}
+.form-err{font-size:14.4px;color:var(--crit-ink);margin-top:8px;display:none;white-space:pre-line}
 .form-err.on{display:block}
 
 /* ---------- register ---------- */

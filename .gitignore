@@ -7,6 +7,9 @@ __pycache__/
 # 환경변수 — 비밀번호 해시·비밀키가 들어가므로 절대 커밋하지 않습니다
 .env
 
+# https 인증서와 열쇠 (scripts/make_cert.py 가 만듭니다) — 열쇠가 새면 안 됩니다
+certs/
+
 # 로컬 개발용 데이터베이스 파일
 *.db
 *.sqlite3

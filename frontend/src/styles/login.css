@@ -6,14 +6,16 @@
 
 .login-wrap{
   min-height:100vh; display:flex; align-items:center; justify-content:center;
-  background:var(--bg); padding:24px;
+  background:var(--bg); padding:24px; position:relative;
 }
+/* 해/달 단추 — 로그인한 뒤의 위쪽 줄과 같은 자리(오른쪽 위)에 둡니다 */
+.login-top{position:absolute; top:18px; right:22px}
 .login-box{width:100%; max-width:420px}
 
 /* 제목 — .page-title(22.4px)보다 한 단계 크게. 이 화면에는 이것 하나뿐입니다. */
 /* 로고 — 원본 비율 348:225 (약 1.54:1) 를 유지합니다 */
 .login-logo{display:block; width:150px; height:auto; margin:0 auto 14px}
-.login-title{font-size:26px; font-weight:700; letter-spacing:-.3px; text-align:center}
+.login-title{font-size:26px; font-weight:700; letter-spacing:-.3px; text-align:center; margin:0}
 .login-sub{
   font-size:15px; color:var(--muted); text-align:center;
   margin-top:6px; margin-bottom:22px;
@@ -24,7 +26,8 @@
 
 /* 비밀번호 칸은 이 화면의 주인공이라 조금 더 크고 높게 잡습니다.
    50~60대가 보기 편하도록 키운 본문 크기(16.8px)보다 작아지면 안 됩니다. */
-.login-box input[type="password"]{padding:12px 14px; font-size:17.4px}
+.login-box input[type="password"],
+.login-box input[type="text"]{padding:12px 14px; font-size:17.4px}
 
 /* '로그인 유지' — 체크박스는 기본 크기가 작아서 누르기 어렵습니다.
    글자까지 통째로 누를 수 있게 label 로 감싸고 크기를 키웁니다. */
@@ -54,5 +57,6 @@
 .login-foot{
   margin-top:18px; text-align:center; font-size:13.8px; color:var(--muted);
 }
+.login-foot b{color:var(--ink-2); font-weight:600}
 .login-foot button{text-decoration:underline; color:var(--muted)}
 .login-foot button:hover{color:var(--ink-2)}

@@ -124,7 +124,7 @@ export default function Reviews({ onToProject, onModal, reloadToken }: Props) {
             {보일것.map((r) => (
               <tr key={r.id}>
                 <td>
-                  <select className="rv-verdict" aria-label="검토 결과"
+                  <select className="rv-verdict edit-lock" aria-label="검토 결과"
                           value={editing === r.id ? "no" : r.verdict}
                           data-v={editing === r.id ? "no" : r.verdict}
                           onChange={(e) => 결과바꾸기(r, e.target.value as Verdict)}>
@@ -169,20 +169,20 @@ export default function Reviews({ onToProject, onModal, reloadToken }: Props) {
                       </div>
                     ) : (
                       <div className="rv-acts">
-                        <button type="button" className="rv-reason"
+                        <button type="button" className="rv-reason edit-lock"
                                 title="눌러서 고칩니다"
                                 onClick={() => { setEditing(r.id); setReasonText(r.reason); }}>
                           {r.reason || "사유"}
                         </button>
-                        <button type="button" className="mini-btn danger"
+                        <button type="button" className="mini-btn danger edit-only"
                                 onClick={() => 지우기(r)}>삭제</button>
                       </div>
                     )
                   ) : (
                     <div className="rv-acts">
-                      <button type="button" className="mini-btn go"
+                      <button type="button" className="mini-btn go edit-only"
                               onClick={() => 지원완료(r)}>지원완료 →</button>
-                      <button type="button" className="mini-btn danger"
+                      <button type="button" className="mini-btn danger edit-only"
                               onClick={() => 지우기(r)}>삭제</button>
                     </div>
                   )}

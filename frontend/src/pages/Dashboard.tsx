@@ -1,5 +1,5 @@
 /* 사업 대시보드 — 프로토타입 renderDash() / renderHistory() / renderTodos() 를 옮겼습니다.
-   4단계에서 입력 패널을 붙일 자리는 비워 두었습니다 (지금은 조회 전용). */
+   [보고 입력] 은 오른쪽 칸이 아니라 화면을 어둡게 하고 가운데 창으로 띄웁니다(1.0.0). */
 import { useState } from "react";
 import Calendar, { calData } from "../components/Calendar";
 import InputPanel from "../components/InputPanel";
@@ -14,7 +14,7 @@ interface Props {
   onGo: (projId: string) => void;
   onZoom: (scope: "dash", ym: Date, picked: string) => void;
   onProjectChange: (p: ProjectDetail) => void;
-  onModal: (msg: string, sub?: string, onOk?: () => void, danger?: boolean) => void;
+  onModal: (msg: string, sub?: string, onOk?: () => void, danger?: boolean, okLabel?: string) => void;
   onEdit: () => void;
 }
 
@@ -50,8 +50,6 @@ export default function Dashboard({
   function editEntry(pkey: string) {
     setEditingKey(pkey);
     setInputOpen(true);
-    setTimeout(() => document.getElementById("weeklyForm")
-      ?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
   }
 
   function deleteEntry(pkey: string) {
@@ -124,7 +122,7 @@ export default function Dashboard({
     <div key={e.periodKey} className={"issue " + (e.issueDone ? "done" : "")}>
       <div className="ihead">
         <div className="t">{e.issue}</div>
-        <button type="button" className="mini-btn"
+        <button type="button" className="mini-btn edit-only"
                 onClick={() => void run(async () =>
                   (await api.toggleIssue(p.id, e.periodKey)).project)}>
           {e.issueDone ? "되돌리기" : "해결"}
@@ -149,12 +147,12 @@ export default function Dashboard({
         </div>
         <div className="right">
           <span id="phPill" className={"pill " + p.status.key}><span id="phPillTxt">{p.status.label}</span></span>
-          <button type="button" className="btn-ghost" style={{ padding: "7px 12px" }}
+          <button type="button" className="btn-ghost edit-only" style={{ padding: "7px 12px" }}
                   onClick={onEdit}>사업 정보 수정</button>
-          <button type="button" className={"btn-toggle" + (inputOpen ? " on" : "")} id="inputToggle"
-                  aria-pressed={inputOpen}
-                  onClick={() => { setInputOpen(!inputOpen); if (inputOpen) setEditingKey(null); }}>
-            <span className="sw" aria-hidden="true" /><span id="toggleLbl">보고 입력</span>
+          <button type="button" className="btn-solid edit-only" id="inputToggle"
+                  aria-haspopup="dialog"
+                  onClick={() => { setEditingKey(null); setInputOpen(true); }}>
+            보고 입력
           </button>
         </div>
       </div>
@@ -173,7 +171,7 @@ export default function Dashboard({
       {/* 회의록 탭일 때는 현황을 아예 그리지 않습니다.
           hidden 만 걸면 .dash-wrap 의 display:grid 에 밀려 그대로 보입니다. */}
       {tab === "dash" && (
-      <div className={"dash-wrap" + (inputOpen ? " open" : "")} id="dashWrap">
+      <div className="dash-wrap" id="dashWrap">
         <div className="dash-grid">
 
           <div className="card span2">
@@ -240,7 +238,7 @@ export default function Dashboard({
                   const 급함 = !t.done && 남은일 !== null && 남은일 <= 3;
                   return (
                     <div key={t.id} className={"todo " + (t.done ? "done" : "")}>
-                      <input type="checkbox" checked={t.done} aria-label="완료 표시"
+                      <input type="checkbox" className="edit-lock" checked={t.done} aria-label="완료 표시"
                              onChange={() => void run(() => api.toggleTodo(p.id, t.id))} />
                       <div style={{ flex: 1 }}>
                         <div className="tx">{t.text}</div>
@@ -252,7 +250,7 @@ export default function Dashboard({
                           </div>
                         )}
                       </div>
-                      <button type="button" className="rm" aria-label="할 일 삭제"
+                      <button type="button" className="rm edit-only" aria-label="할 일 삭제"
                               onClick={() => void run(() => api.removeTodo(p.id, t.id))}>×</button>
                     </div>
                   );
@@ -260,7 +258,7 @@ export default function Dashboard({
 
                 {/* 맨 아래 줄에서 바로 적습니다. Enter 로 들어가고 입력칸은 열린 채로
                     있어 여러 건을 이어서 적을 수 있습니다. */}
-                <div className="todo todo-new">
+                <div className="todo todo-new edit-only">
                   <span className="plus" aria-hidden="true">+</span>
                   <input
                     className="todo-new-input"
@@ -312,7 +310,7 @@ export default function Dashboard({
                 </span>
               </div>
             ) : (
-              <button type="button" className="acct-line none" onClick={onEdit}
+              <button type="button" className="acct-line none edit-lock" onClick={onEdit}
                       title="사업 수정에서 계정과목을 넣을 수 있습니다">
                 <span className="v link">아직 정하지 않았습니다</span>
               </button>
@@ -354,7 +352,7 @@ export default function Dashboard({
                               {fmtMoney(잔액)}
                             </span>
                           ) : (
-                            <button type="button" className="v none link" onClick={onEdit}
+                            <button type="button" className="v none link edit-lock" onClick={onEdit}
                                     title="편성액을 넣으면 남은 금액이 표시됩니다">편성액 입력</button>
                           )}
                         </div>
@@ -485,9 +483,9 @@ export default function Dashboard({
                       ) : <span style={{ color: "var(--muted)" }}>없음</span>}
                     </td>
                     <td><div className="rowbtns">
-                      <button type="button" className="mini-btn"
+                      <button type="button" className="mini-btn edit-only"
                               onClick={() => editEntry(e.periodKey)}>수정</button>
-                      <button type="button" className="mini-btn danger"
+                      <button type="button" className="mini-btn danger edit-only"
                               onClick={() => deleteEntry(e.periodKey)}>삭제</button>
                     </div></td>
                   </tr>
@@ -501,7 +499,7 @@ export default function Dashboard({
           {/* 사업 관련 자료가 있는 공유폴더로 바로 가는 줄 */}
           <div className="span2 dash-foot" id="dashFoot">
             {!p.folderUrl ? (
-              <button type="button" className="folder-link off" onClick={onEdit}>
+              <button type="button" className="folder-link off edit-lock" onClick={onEdit}>
                 {폴더아이콘} 공유폴더 주소 등록
               </button>
             ) : 웹주소 ? (
@@ -520,6 +518,11 @@ export default function Dashboard({
           </div>
         </div>
 
+      </div>
+      )}
+
+      {/* 회의록 탭에서도 [보고 입력] 을 누를 수 있으므로 탭 밖에 둡니다 */}
+      {inputOpen && (
         <InputPanel
           p={p}
           editingKey={editingKey}
@@ -529,8 +532,9 @@ export default function Dashboard({
             if (msg) { setInputOpen(false); onModal(msg, sub); }
           }}
           onConflict={(msg, sub, onOverwrite) => onModal(msg, sub, onOverwrite)}
+          onClose={() => setInputOpen(false)}
+          onConfirm={(msg, sub, onOk) => onModal(msg, sub, onOk, true, "닫기")}
         />
-      </div>
       )}
     </section>
   );

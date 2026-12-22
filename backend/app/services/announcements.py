@@ -46,6 +46,8 @@ class Query:
     include: list[str] = None  # type: ignore[assignment]
     page: int = 1
     size: int = 40
+    # 관심(★)은 팀마다 따로 둡니다
+    team_id: int = 0
 
     def __post_init__(self) -> None:
         self.ministries = self.ministries or []
@@ -113,6 +115,12 @@ def _base_filters(q: Query):
     return conds
 
 
+def _favs(db: Session, team_id: int) -> set[str]:
+    rows = db.query(AnnouncementFavorite.announcement_id).filter(
+        AnnouncementFavorite.team_id == team_id)
+    return {r[0] for r in rows}
+
+
 def facets(db: Session, q: Query) -> dict[str, Any]:
     """
     부처 칩과 탭에 붙일 건수.
@@ -135,7 +143,7 @@ def facets(db: Session, q: Query) -> dict[str, Any]:
 
     # 탭 건수는 상태 판정이 필요해 파이썬에서 셉니다
     now = datetime.now(KST)
-    favs = {f.announcement_id for f in db.query(AnnouncementFavorite).all()}
+    favs = _favs(db, q.team_id)
     counts = {"all": 0, "upcoming": 0, "open": 0, "closed": 0, "unknown": 0, "fav": 0}
     for a in db.query(Announcement).where(*_base_filters(q)).all():
         if q.include and not matched_keywords(a, q.include):
@@ -171,7 +179,7 @@ def to_out(a: Announcement, now: datetime, include: list[str], fav: bool) -> dic
 
 def search(db: Session, q: Query) -> dict[str, Any]:
     now = datetime.now(KST)
-    favs = {f.announcement_id for f in db.query(AnnouncementFavorite).all()}
+    favs = _favs(db, q.team_id)
 
     stmt = select(Announcement).where(*_base_filters(q))
     if q.q.strip():

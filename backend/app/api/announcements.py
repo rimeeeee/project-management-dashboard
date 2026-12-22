@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.collector import runner  # noqa: F401  (수집 실행에 씁니다)
-from app.core.security import require_session
+from app.core.security import Viewer, require_session
 from app.core.timeutil import kst_iso
 from app.db.session import get_db
 from app.models import Announcement, AnnouncementFavorite, AppSetting, CollectorRun
@@ -34,6 +34,7 @@ def _date(v: str) -> date | None:
 @router.get("")
 def list_announcements(
     db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_session),
     tab: str = "all",
     q: str = "",
     sort: str = "posted",      # 기본은 공고일 최신순
@@ -46,6 +47,7 @@ def list_announcements(
     query = svc.Query(
         tab=tab, q=q, sort=sort, ministries=_split(ministries),
         amount=amount, include=_split(include), page=page, size=size,
+        team_id=viewer.team_id,
     )
     out = svc.search(db, query)
     out["facets"] = svc.facets(db, query)
@@ -54,12 +56,15 @@ def list_announcements(
 
 # ------------------------------------------------------------------ 관심(★)
 @router.post("/{ann_id}/favorite")
-def toggle_favorite(ann_id: str, db: Session = Depends(get_db)) -> dict[str, bool]:
+def toggle_favorite(
+    ann_id: str,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> dict[str, bool]:
     if db.get(Announcement, ann_id) is None:
         raise HTTPException(status_code=404, detail="공고를 찾을 수 없습니다.")
-    row = db.get(AnnouncementFavorite, ann_id)
+    row = db.get(AnnouncementFavorite, (viewer.team_id, ann_id))
     if row is None:
-        db.add(AnnouncementFavorite(announcement_id=ann_id))
+        db.add(AnnouncementFavorite(team_id=viewer.team_id, announcement_id=ann_id))
         db.commit()
         return {"fav": True}
     db.delete(row)
@@ -190,15 +195,19 @@ filter_router = APIRouter(prefix="/api/settings", tags=["settings"],
 
 
 @filter_router.patch("/ann-filter")
-def set_ann_filter(body: AnnFilterIn, db: Session = Depends(get_db)) -> dict[str, Any]:
+def set_ann_filter(
+    body: AnnFilterIn,
+    db: Session = Depends(get_db), viewer: Viewer = Depends(require_session),
+) -> dict[str, Any]:
     value = {
         "include": [x.strip() for x in body.include if x.strip()],
         "ministries": body.ministries,
         "amount": body.amount if body.amount in ("all", *svc.AMOUNT_RANGES) else "all",
     }
-    row = db.get(AppSetting, "ann_filter")
+    key = f"ann_filter:{viewer.team_id}"       # 관심 조건은 팀마다 따로 둡니다
+    row = db.get(AppSetting, key)
     if row is None:
-        db.add(AppSetting(key="ann_filter", value=value))
+        db.add(AppSetting(key=key, value=value, updated_by=viewer.name))
     else:
         row.value = value
     db.commit()

@@ -1,85 +1,95 @@
-/* 전체 사업 현황 — 프로토타입 renderHome() 을 그대로 옮겼습니다. */
+/* 전체 사업 현황.
+
+   1.0.0 에서 배치를 바꿨습니다(개편 시안 ④).
+     · 사업 표를 넓은 왼쪽에 둡니다. 전에는 달력이 왼쪽 큰 자리를 차지해 표가
+       좁은 오른쪽으로 밀렸고, 7칸 중 3칸이 가로 스크롤 뒤에 숨었습니다.
+     · 오른쪽은 '할 일 · 일정' 입니다. 달력에서는 지난 할 일이 작은 점이라
+       보이지 않아, 기한이 지난 할 일을 맨 위에 따로 꺼내 둡니다.
+       달력은 [달력] 으로 바꿔 보거나 크게 볼 수 있습니다.
+     · 큰 숫자는 억 단위로 줄이고 바로 아래에 원 단위 금액을 함께 적습니다. */
 import { useState } from "react";
 import Calendar, { calData } from "../components/Calendar";
-import { clamp, dots, fmtMoney, todayISO } from "../lib/format";
+import {
+  clamp, daysBetween, dots, fmtMoney, fmtShort, fmtShortParts, todayISO, weekdayOf,
+} from "../lib/format";
 import type { ProjectSummary } from "../lib/types";
 
 interface Props {
   projects: ProjectSummary[];
   onGo: (projId: string) => void;
+  onNew: () => void;
   onZoom: (scope: "home", ym: Date, picked: string) => void;
 }
 
-const ic = (children: React.ReactNode) => (
-  <svg className="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-       strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+type AgendaView = "list" | "cal";
+const VIEW_KEY = "bizdash.home.agenda";
+
+interface AgendaItem {
+  pid: string;
+  title: string;
+  proj: string;
+  date: string;
+}
+
+/** 12.31 (목) — 올해가 아니면 연도까지 */
+function whenOf(iso: string, today: string) {
+  const md = iso.slice(0, 4) === today.slice(0, 4) ? dots(iso.slice(5)) : dots(iso);
+  return `${md} (${weekdayOf(iso)})`;
+}
+
+const 확인아이콘 = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+       strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" />
+  </svg>
 );
 
-export default function Home({ projects, onGo, onZoom }: Props) {
+export default function Home({ projects, onGo, onNew, onZoom }: Props) {
   const [ym, setYm] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [picked, setPicked] = useState("");
+  const [view, setViewState] = useState<AgendaView>(() =>
+    localStorage.getItem(VIEW_KEY) === "cal" ? "cal" : "list");
+  const [moreOverdue, setMoreOverdue] = useState(false);
+
+  function setView(v: AgendaView) {
+    setViewState(v);
+    localStorage.setItem(VIEW_KEY, v);
+  }
 
   /* 종료일이 지난 사업은 따로 뺍니다. 끝난 사업이 쌓이면 지금 챙길 사업이
      묻히고, 합계도 '여태 한 사업 전부' 가 되어 지금 규모를 알 수 없습니다.
      지운 것이 아니라 접어 둔 것이라 표 아래에서 펼쳐 볼 수 있습니다. */
   const 진행중 = projects.filter((p) => p.dday.cls !== "closed");
   const 종료됨 = projects.filter((p) => p.dday.cls === "closed");
-  const [종료펼침, set종료펼침] = useState(false);
 
   const totalBudget = 진행중.reduce((s, p) => s + (p.budget || 0), 0);
   const totalSpent = 진행중.reduce((s, p) => s + p.spent, 0);
-  const attention = 진행중.filter((p) => p.status.key !== "g").length;
   const execRate = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
+  const 조치 = 진행중.filter((p) => p.status.key === "c").length;
+  const 점검 = 진행중.filter((p) => p.status.key === "w").length;
+  const 사업비 = fmtShortParts(totalBudget);
+  const 집행액 = fmtShortParts(totalSpent);
+
+  /* 할 일 · 일정 — 진행 중인 사업만 봅니다. 끝난 사업에 남은 할 일까지 '지남' 으로
+     세면 지금 챙길 일이 묻힙니다(끝난 사업은 달력에서 그대로 볼 수 있습니다). */
+  const today = todayISO();
+  const 할일 = 진행중.flatMap((p) => (p.todos || [])
+    .filter((t) => !t.done && t.due)
+    .map((t) => ({ pid: p.id, title: t.text, proj: p.name, date: t.due })));
+  const 지난할일: AgendaItem[] = 할일.filter((t) => t.date < today)
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  const 다가오는: AgendaItem[] = [
+    ...할일.filter((t) => t.date >= today),
+    ...진행중.filter((p) => p.start && p.start > today)
+      .map((p) => ({ pid: p.id, title: "사업 시작", proj: p.name, date: p.start })),
+    ...진행중.filter((p) => p.end && p.end >= today)
+      .map((p) => ({ pid: p.id, title: "사업 종료", proj: p.name, date: p.end })),
+  ].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5);
+  const 보일지난 = moreOverdue ? 지난할일 : 지난할일.slice(0, 3);
 
   /* 달력에는 종료된 사업도 그대로 둡니다. 지난 일정을 되짚어 볼 때
      사업 기간 띠가 없으면 무슨 일이었는지 알 수 없습니다. */
-  // 목록에 사업별 할 일이 함께 내려옵니다(달력의 할 일 기한 표시용)
   const { events, runs } = calData(projects, projects);
-
-  const 사업줄 = (p: (typeof projects)[number]) => (
-              <tr key={p.id}>
-      <td>
-        <span className={"pill " + p.status.key}
-              style={{ minWidth: 86, padding: "4px 10px", fontSize: "13.8px" }}>
-          {p.status.label}
-        </span>
-      </td>
-      <td>
-        <button type="button" className="home-name" onClick={() => onGo(p.id)}>{p.name}</button>
-        <div className="home-sub">{p.agency || "발주처 미입력"} · {p.cycle} 보고</div>
-      </td>
-      <td>
-        <span className="cellnum">{p.actual}%</span>{" "}
-        <span className="cellsub">/ 계획 {p.planned}%</span>
-        <div className="minibar">
-          <i style={{ width: `${p.actual}%` }} />
-          <span className="pin" style={{ left: `calc(${p.planned}% - 1px)` }} />
-        </div>
-      </td>
-      <td className="num">
-        <span className="cellnum"
-              style={{ color: p.diff >= 0 ? "var(--good-ink)" : "var(--crit-ink)" }}>
-          {p.diff >= 0 ? "+" : "−"}{Math.abs(p.diff)}%p
-        </span>
-      </td>
-      {/* 금액을 원 단위로 적으니 칸을 넘겼습니다. 집행률만 두고,
-          실제 금액은 대시보드의 비목별 막대와 같은 방식으로
-          막대에 마우스를 올렸을 때 위에 띄웁니다. */}
-      <td>
-        <span className="cellnum">{p.rate.toFixed(1)}%</span>{" "}
-        <span className="cellsub">집행</span>
-        <div className="bar-hover">
-          <div className="minibar"><i style={{ width: `${clamp(p.rate, 0, 100)}%` }} /></div>
-          <span className="tip">{fmtMoney(p.spent)} / {fmtMoney(p.budget)}</span>
-        </div>
-      </td>
-      <td className="cellsub">
-        {dots(p.start)}<br />~ {dots(p.end)}
-        <div className={"dday " + p.dday.cls} style={{ marginTop: 2 }}>{p.dday.txt}</div>
-      </td>
-      <td>{p.latestIssue || <span style={{ color: "var(--muted)" }}>없음</span>}</td>
-    </tr>
-  );
 
   function moveCal(step: number) {
     if (step === 0) {
@@ -93,104 +103,210 @@ export default function Home({ projects, onGo, onZoom }: Props) {
     }
   }
 
+  const 일정줄 = (t: AgendaItem, kind: "over" | "next", i: number) => {
+    const 남은 = daysBetween(today, t.date);
+    const d = kind === "over" ? `D+${-남은}` : 남은 === 0 ? "오늘" : `D-${남은}`;
+    const tone = kind === "over" ? "crit" : 남은 <= 7 ? "warn" : "";
+    return (
+      <li key={`${kind}-${t.pid}-${t.date}-${i}`}>
+        <button type="button" className="agenda-item" onClick={() => onGo(t.pid)}>
+          <span className={"agenda-d " + tone}>{d}</span>
+          <span className="agenda-tx">
+            <b>{t.title}</b>
+            <span>{t.proj} · {whenOf(t.date, today)}</span>
+          </span>
+        </button>
+      </li>
+    );
+  };
+
   return (
-    <section className="view on">
+    <section className="view on home2">
       <div className="page-title">전체 사업 현황</div>
 
-      <div className="home-tiles" id="homeTiles">
-        <div className="tile">
-          {ic(<><path d="M3 7h18v13H3z"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/></>)}
-          <div className="k">진행 중 사업</div>
-          <div className="v">{진행중.length}건</div>
+      <div className="h2-tiles" id="homeTiles">
+        <div className="h2-tile">
+          <div className="k">진행 중인 사업</div>
+          <div className="v">{진행중.length}<span className="u">건</span></div>
         </div>
-        <div className="tile">
-          {ic(<><path d="M3 6h18v12H3z"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></>)}
+        <div className="h2-tile">
           <div className="k">총 사업비</div>
-          <div className="v">{fmtMoney(totalBudget)}</div>
+          <div className="v" title={fmtMoney(totalBudget)}>{사업비.n}<span className="u">{사업비.u}</span></div>
+          <div className="s num">{fmtMoney(totalBudget)}</div>
         </div>
-        <div className="tile">
-          {ic(<><path d="M3 17l6-6 4 4 7-7"/><path d="M14 8h6v6"/></>)}
+        <div className="h2-tile">
           <div className="k">총 집행액</div>
-          <div className="v">{fmtMoney(totalSpent)} <span className="unit">집행률 {execRate.toFixed(1)}%</span></div>
-          <div className="tile-meter"><i style={{ width: `${clamp(execRate, 0, 100)}%` }} /></div>
+          <div className="v" title={fmtMoney(totalSpent)}>{집행액.n}<span className="u">{집행액.u}</span></div>
+          <div className="h2-meter"><i style={{ width: `${clamp(execRate, 0, 100)}%` }} /></div>
+          <div className="s num">집행률 {execRate.toFixed(1)}% · {fmtMoney(totalSpent)}</div>
         </div>
-        <div className={"tile" + (attention ? " alert" : "")}>
-          {ic(<><path d="M10.3 3.9L2.6 17a2 2 0 001.7 3h15.4a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/></>)}
-          <div className="k">점검·조치 필요</div>
-          <div className="v">{attention}건</div>
+        <div className={"h2-tile" + (조치 + 점검 ? " alert" : "")}>
+          <div className="k">먼저 챙길 사업</div>
+          <div className="v">{조치 + 점검}<span className="u">건</span></div>
+          <div className="s">조치 필요 {조치} · 점검 필요 {점검}</div>
         </div>
       </div>
 
-      {/* 달력(1/3)과 사업별 현황(2/3)을 한 줄에 둡니다.
-          화면이 좁으면 overrides.css 가 위아래로 다시 쌓습니다. */}
-      <div className="home-split">
+      <div className="h2-split">
+        <section className="card h2-list" aria-labelledby="h2ListTitle">
+          <div className="h2-card-head">
+            <h2 id="h2ListTitle">우리 팀 사업</h2>
+            <button type="button" className="btn-solid edit-only" onClick={onNew}>+ 신규 사업 등록</button>
+          </div>
 
-      {/* 전체 일정 달력. 사업 진행 기간은 형광펜처럼 칠해집니다. */}
-      <div className="card cal-card" id="calCard-home">
-        <h2>내 사업 일정
-          <button type="button" className="cal-zoom" id="calZoomBtn-home"
-                  title="크게 보기" aria-label="달력 크게 보기"
-                  onClick={() => onZoom("home", ym, picked)}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="15 3 21 3 21 9" />
-              <polyline points="9 21 3 21 3 15" />
-              <line x1="21" y1="3" x2="14" y2="10" />
-              <line x1="3" y1="21" x2="10" y2="14" />
-            </svg>
-          </button>
-        </h2>
-        <div className="cal-head">
-          <button type="button" className="cal-nav" onClick={() => moveCal(-1)} aria-label="이전 달">‹</button>
-          <div className="cal-title" id="calTitle-home">{ym.getFullYear()}년 {ym.getMonth() + 1}월</div>
-          <button type="button" className="cal-nav" onClick={() => moveCal(1)} aria-label="다음 달">›</button>
-          <button type="button" className="mini-btn cal-today" onClick={() => moveCal(0)}>오늘</button>
-        </div>
-        <div className="cal-dow" aria-hidden="true">
-          <span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
-        </div>
-        <Calendar
-          ym={ym} picked={picked} big={false} events={events} runs={runs}
-          showRunLegend onPick={(iso) => setPicked(picked === iso ? "" : iso)}
-          onGo={onGo} idSuffix="home"
-        />
+          {진행중.length ? (
+            <div className="tbl-wrap">
+              <table className="h2-tbl">
+                <thead>
+                  <tr>
+                    <th scope="col" style={{ width: "35%" }}>사업명</th>
+                    <th scope="col" style={{ width: "15%" }}>상태</th>
+                    <th scope="col" style={{ width: "24%" }}>진행률 · 계획 대비</th>
+                    <th scope="col" className="num" style={{ width: "13%" }}>예산 집행</th>
+                    <th scope="col" className="num" style={{ width: "13%" }}>종료까지</th>
+                  </tr>
+                </thead>
+                <tbody id="homeBody">
+                  {진행중.map((p) => (
+                    <tr key={p.id}>
+                      <th scope="row">
+                        <button type="button" className="h2-name" onClick={() => onGo(p.id)}>{p.name}</button>
+                        <div className="h2-sub">{p.agency || "발주처 미입력"} · {p.cycle} 보고</div>
+                        {p.latestIssue && (
+                          <div className="h2-issue" title="최근 확인사항">{확인아이콘}<span>{p.latestIssue}</span></div>
+                        )}
+                      </th>
+                      <td><span className={"pill sm " + p.status.key}>{p.status.label}</span></td>
+                      <td>
+                        {/* 막대 색은 '계획 대비' 만 봅니다(대시보드와 같은 기준).
+                            세로선이 지금쯤 와 있어야 할 계획 위치입니다. */}
+                        <div className="h2-prog">
+                          <b>{p.actual}%</b>
+                          <span className="plan">계획 {p.planned}%</span>
+                          <span className={"diff " + (p.diff >= 0 ? "up" : "dn")}>
+                            {p.diff >= 0 ? "+" : "−"}{Math.abs(p.diff)}%p
+                          </span>
+                        </div>
+                        <div className={"h2-bar " + (p.progressColor || "g")}>
+                          <i style={{ width: `${clamp(p.actual, 0, 100)}%` }} />
+                          <span className="pin" style={{ left: `${clamp(p.planned, 0, 100)}%` }} />
+                        </div>
+                      </td>
+                      <td className="num" title={`${fmtMoney(p.spent)} / ${fmtMoney(p.budget)}`}>
+                        <b>{p.rate.toFixed(1)}%</b>
+                        <div className="h2-sub nowrap">{fmtShort(p.spent)} / {fmtShort(p.budget)}</div>
+                      </td>
+                      <td className="num">
+                        <b className={"dday " + p.dday.cls}>{p.dday.txt}</b>
+                        <div className="h2-sub nowrap">{dots(p.end)}</div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="empty">
+              {종료됨.length ? "진행 중인 사업이 없습니다." : "등록된 사업이 없습니다."}
+            </div>
+          )}
+
+          {종료됨.length > 0 && (
+            <details className="h2-closed">
+              <summary>
+                <svg className="caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                종료된 사업 {종료됨.length}
+              </summary>
+              <div className="tbl-wrap">
+                <table className="h2-tbl small">
+                  <thead>
+                    <tr>
+                      <th scope="col" style={{ width: "64%" }}>사업명</th>
+                      <th scope="col" className="num" style={{ width: "18%" }}>종료일</th>
+                      <th scope="col" className="num" style={{ width: "18%" }}>최종 집행률</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {종료됨.map((p) => (
+                      <tr key={p.id}>
+                        <th scope="row">
+                          <button type="button" className="h2-name dim" onClick={() => onGo(p.id)}>{p.name}</button>
+                        </th>
+                        <td className="num muted">{dots(p.end)}</td>
+                        <td className="num" title={`${fmtMoney(p.spent)} / ${fmtMoney(p.budget)}`}>{p.rate.toFixed(1)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+        </section>
+
+        <section className="card cal-card h2-agenda" id="calCard-home" aria-labelledby="h2AgendaTitle">
+          <div className="h2-card-head">
+            <h2 id="h2AgendaTitle">할 일 · 일정</h2>
+            <div className="seg-tabs" role="group" aria-label="보기 방식">
+              <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>목록</button>
+              <button type="button" aria-pressed={view === "cal"} onClick={() => setView("cal")}>달력</button>
+            </div>
+          </div>
+
+          {view === "list" ? (
+            <>
+              {지난할일.length > 0 && (
+                <div className="agenda-sec">
+                  <h3 className="agenda-h crit">기한 지난 할 일 <span className="count">{지난할일.length}</span></h3>
+                  <ul className="agenda-list">{보일지난.map((t, i) => 일정줄(t, "over", i))}</ul>
+                  {지난할일.length > 3 && (
+                    <button type="button" className="agenda-more" aria-expanded={moreOverdue}
+                            onClick={() => setMoreOverdue(!moreOverdue)}>
+                      {moreOverdue ? "접기" : `${지난할일.length - 3}건 더 보기`}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="agenda-sec">
+                <h3 className="agenda-h">다가오는 일정</h3>
+                {다가오는.length ? (
+                  <ul className="agenda-list">{다가오는.map((t, i) => 일정줄(t, "next", i))}</ul>
+                ) : (
+                  <div className="empty">다가오는 일정이 없습니다.</div>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="cal-head">
+                <button type="button" className="cal-nav" onClick={() => moveCal(-1)} aria-label="이전 달">‹</button>
+                <div className="cal-title" id="calTitle-home">{ym.getFullYear()}년 {ym.getMonth() + 1}월</div>
+                <button type="button" className="cal-nav" onClick={() => moveCal(1)} aria-label="다음 달">›</button>
+                <button type="button" className="mini-btn cal-today" onClick={() => moveCal(0)}>오늘</button>
+                <button type="button" className="cal-zoom" id="calZoomBtn-home"
+                        title="크게 보기" aria-label="달력 크게 보기"
+                        onClick={() => onZoom("home", ym, picked)}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9" />
+                    <polyline points="9 21 3 21 3 15" />
+                    <line x1="21" y1="3" x2="14" y2="10" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                </button>
+              </div>
+              <div className="cal-dow" aria-hidden="true">
+                <span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
+              </div>
+              <Calendar
+                ym={ym} picked={picked} big={false} events={events} runs={runs}
+                showRunLegend onPick={(iso) => setPicked(picked === iso ? "" : iso)}
+                onGo={onGo} idSuffix="home"
+              />
+            </>
+          )}
+        </section>
       </div>
-
-      <div className="card home-list">
-        <h2>사업별 현황 <span className="hint">사업명을 누르면 상세 대시보드로 이동합니다</span></h2>
-        <div className="tbl-wrap"><table className="tbl">
-          <thead><tr>
-            <th style={{ width: 92 }}>상태</th>
-            <th>사업명</th>
-            <th style={{ width: 155 }}>진행률</th>
-            <th className="num" style={{ width: 92 }}>계획 대비</th>
-            <th style={{ width: 165 }}>예산 집행</th>
-            <th style={{ width: 150 }}>사업 기간</th>
-            <th style={{ width: 185 }}>최근 확인사항</th>
-          </tr></thead>
-          <tbody id="homeBody">
-            {진행중.length ? 진행중.map(사업줄) : (
-              <tr><td colSpan={7}><div className="empty">
-                {종료됨.length ? "진행 중인 사업이 없습니다." : "아직 등록된 사업이 없습니다. 왼쪽 메뉴의 [신규 사업 등록]에서 시작하세요."}
-              </div></td></tr>
-            )}
-            {종료됨.length > 0 && (
-              <tr className="fold-row">
-                <td colSpan={7}>
-                  <button type="button" className="nav-fold" aria-expanded={종료펼침}
-                          onClick={() => set종료펼침(!종료펼침)}>
-                    <span className="caret" aria-hidden="true">{종료펼침 ? "▾" : "▸"}</span>
-                    종료된 사업 {종료됨.length}
-                  </button>
-                </td>
-              </tr>
-            )}
-            {종료펼침 && 종료됨.map(사업줄)}
-          </tbody>
-        </table></div>
-      </div>
-
-      </div>{/* .home-split */}
     </section>
   );
 }

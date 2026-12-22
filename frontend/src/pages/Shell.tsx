@@ -3,7 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Calendar, { calData } from "../components/Calendar";
 import Modal, { type ModalState } from "../components/Modal";
 import { todayISO } from "../lib/format";
-import Sidebar, { type View } from "../components/Sidebar";
+import Sidebar, { isAdminView, type View } from "../components/Sidebar";
+import TopBar from "../components/TopBar";
+import { supportApi } from "../lib/account";
+import { useAuth } from "../lib/auth";
+import Admin from "./Admin";
+import Support from "./Support";
 import { api, ApiError } from "../lib/api";
 import type { AppSettings, ProjectDetail, ProjectSummary } from "../lib/types";
 import Dashboard from "./Dashboard";
@@ -30,6 +35,8 @@ import type { Ann } from "../lib/annApi";
      #/edit/<id>     사업 정보 수정
      #/reviews       검토중 사업
      #/ann           사업 현황 (공고)
+     #/support/…     고객 지원 (notices · releases · tickets)
+     #/admin/…       관리자 화면 (users · teams · notices · releases · tickets)
 
    # 뒤는 서버로 가지 않으므로 서버 설정을 바꾸지 않아도 됩니다. */
 interface Route {
@@ -47,6 +54,16 @@ function parseRoute(hash: string = window.location.hash): Route {
     case "register": return { view: "register" };
     case "ann": return { view: "ann" };
     case "reviews": return { view: "reviews" };
+    case "support":
+      return { view: tail === "releases" ? "releases" : tail === "tickets" ? "tickets" : "notices" };
+    case "admin":
+      switch (tail) {
+        case "teams": return { view: "admin-teams" };
+        case "notices": return { view: "admin-notices" };
+        case "releases": return { view: "admin-releases" };
+        case "tickets": return { view: "admin-tickets" };
+        default: return { view: "admin-users" };
+      }
     default: return { view: "home" };
   }
 }
@@ -55,6 +72,8 @@ function routeHash(r: Route): string {
   if (r.view === "dash" && r.id) return `#/dash/${encodeURIComponent(r.id)}`;
   if (r.view === "register") return r.edit && r.id ? `#/edit/${encodeURIComponent(r.id)}` : "#/register";
   if (r.view === "ann" || r.view === "reviews") return `#/${r.view}`;
+  if (r.view === "notices" || r.view === "releases" || r.view === "tickets") return `#/support/${r.view}`;
+  if (isAdminView(r.view)) return `#/admin/${r.view.slice("admin-".length)}`;
   return "#/";
 }
 
@@ -65,6 +84,15 @@ interface FullCal {
 }
 
 export default function Shell() {
+  const { canEdit, isAdmin } = useAuth();
+  // 관리자에게만: 아직 끝나지 않은 버그 신고 수 (메뉴 옆 숫자)
+  const [openTickets, setOpenTickets] = useState(0);
+  const refreshTickets = useCallback(() => {
+    if (!isAdmin) return;
+    supportApi.summary().then((s) => setOpenTickets(s.openTickets)).catch(() => {});
+  }, [isAdmin]);
+  useEffect(() => { refreshTickets(); }, [refreshTickets]);
+
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [details, setDetails] = useState<Record<string, ProjectDetail>>({});
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -160,11 +188,20 @@ export default function Shell() {
       : [...list, next]);
   }, []);
 
-  const openModal = useCallback((msg: string, sub?: string, onOk?: () => void, danger?: boolean) => {
-    setModal({ msg, sub, onOk, danger });
+  const openModal = useCallback((msg: string, sub?: string, onOk?: () => void, danger?: boolean,
+                                 okLabel?: string) => {
+    setModal({ msg, sub, onOk, danger, okLabel });
   }, []);
 
   const detail = currentId ? details[currentId] : undefined;
+
+  /* 주소를 직접 쳐서 들어올 수 없는 화면이면 첫 화면으로 돌려보냅니다.
+     (서버도 따로 막습니다. 여기는 빈 화면을 보여 주지 않으려는 것입니다) */
+  const blocked =
+    (isAdminView(view) && !isAdmin) || (view === "register" && !canEdit);
+  useEffect(() => {
+    if (blocked) go("home", undefined, { replace: true });
+  }, [blocked, go]);
 
   /* 지금 화면에 상세가 필요한데 아직 받지 않았으면 받아 옵니다.
      (사업 대시보드, 사업 정보 수정 — 주소로 바로 들어온 경우도 포함) */
@@ -202,8 +239,9 @@ export default function Shell() {
   })();
 
   return (
-    <div className="app">
+    <div className="app" data-readonly={canEdit ? undefined : "true"}>
       <Sidebar
+        openTickets={openTickets}
         projects={projects}
         view={view}
         currentId={currentId}
@@ -213,6 +251,7 @@ export default function Shell() {
       />
 
       <main className="main">
+        <TopBar admin={isAdminView(view)} onModal={openModal} />
 
         {error && <div className="form-err on" style={{ marginBottom: 16 }}>{error}</div>}
 
@@ -220,6 +259,7 @@ export default function Shell() {
           <Home
             projects={projects}
             onGo={(id) => go("dash", id)}
+            onNew={() => { setPrefill(null); go("register"); }}
             onZoom={(scope, ym, picked) => setFull({ scope, ym, picked })}
           />
         )}
@@ -248,11 +288,11 @@ export default function Shell() {
           <section className="view on"><div className="empty">사업을 불러오는 중입니다.</div></section>
         ))}
 
-        {view === "register" && editingProjectId && !details[editingProjectId] && (
+        {view === "register" && !blocked && editingProjectId && !details[editingProjectId] && (
           <section className="view on"><div className="empty">사업을 불러오는 중입니다.</div></section>
         )}
 
-        {view === "register" && !(editingProjectId && !details[editingProjectId]) && (
+        {view === "register" && !blocked && !(editingProjectId && !details[editingProjectId]) && (
           <Register
             editing={editingProjectId ? details[editingProjectId] ?? null : null}
             prefill={prefill}
@@ -350,6 +390,19 @@ export default function Shell() {
               openModal("검토한 내용을 옮겼습니다", "사업 기간과 추진과제를 채워 등록하세요.");
             }}
           />
+        )}
+
+        {(view === "notices" || view === "releases" || view === "tickets") && (
+          <Support key={view} kind={view} onModal={openModal} onTicketsChanged={refreshTickets} />
+        )}
+
+        {isAdmin && (view === "admin-users" || view === "admin-teams") && (
+          <Admin tab={view === "admin-users" ? "users" : "teams"} onModal={openModal} />
+        )}
+        {isAdmin && (view === "admin-notices" || view === "admin-releases" || view === "admin-tickets") && (
+          <Support key={view} manage
+                   kind={view.slice("admin-".length) as "notices" | "releases" | "tickets"}
+                   onModal={openModal} onTicketsChanged={refreshTickets} />
         )}
 
       </main>
