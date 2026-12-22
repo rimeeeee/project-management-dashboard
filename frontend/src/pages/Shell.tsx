@@ -85,7 +85,7 @@ interface FullCal {
 
 export default function Shell() {
   const { canEdit, isAdmin } = useAuth();
-  // 관리자에게만: 아직 끝나지 않은 버그&개선요청 수 (메뉴 옆 숫자)
+  // 관리자에게만: 아직 끝나지 않은 버그 신고 수 (메뉴 옆 숫자)
   const [openTickets, setOpenTickets] = useState(0);
   const refreshTickets = useCallback(() => {
     if (!isAdmin) return;

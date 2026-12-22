@@ -652,7 +652,7 @@ class User(Base):
 
 
 # ---------------------------------------------------------------------
-# 고객 지원 — 공지사항 · 릴리즈 노트 · 버그&개선요청
+# 고객 지원 — 공지사항 · 릴리즈 노트 · 버그 신고
 # ---------------------------------------------------------------------
 class SupportPost(Base):
     """공지사항과 릴리즈 노트. 관리자만 올리고 모든 팀이 함께 봅니다."""
@@ -674,7 +674,8 @@ class SupportPost(Base):
 
 class SupportTicket(Base):
     """
-    버그 신고와 개선 요청. 누구나 올리고 관리자가 답합니다.
+    버그 신고. 누구나 올리고 관리자가 답합니다.
+    (개선 요청 'idea' 는 1.0.0 부터 새로 받지 않습니다. 그전 자료만 남아 있습니다.)
 
     올린 사람은 자기 것만 보고, 관리자는 전부 봅니다.
     이름과 팀은 올릴 때의 값을 따로 적어 둡니다 — 계정을 지우거나 팀을 옮겨도
@@ -684,7 +685,7 @@ class SupportTicket(Base):
     __tablename__ = "support_tickets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    kind: Mapped[str] = mapped_column(String(10), default="bug")     # bug / idea
+    kind: Mapped[str] = mapped_column(String(10), default="bug")     # bug (예전 자료: idea)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     body: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open / doing / done

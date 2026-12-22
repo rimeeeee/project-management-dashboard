@@ -260,6 +260,9 @@ def test_요청은_팀원도_올리고_관리자가_답한다(db, admin, member,
     assert r.status_code == 201
     tid = r.json()["id"]
     assert r.json()["team"] == "우리 팀" and r.json()["canChange"] is True
+    # 개선 요청은 더 받지 않습니다 (버그만)
+    assert member.post("/api/support/tickets",
+                       json={"kind": "idea", "title": "색 바꿔 주세요", "body": "파랑으로"}).status_code == 400
 
     # 올린 사람은 자기 것만, 관리자는 전부 봅니다
     assert other.get("/api/support/tickets").json() == []

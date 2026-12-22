@@ -1,8 +1,10 @@
-/* 고객 지원 — 공지사항 · Release Note · 버그&개선요청.
+/* 고객 지원 — 공지사항 · Release Note · 버그 신고.
 
    같은 화면을 두 곳에서 씁니다.
-     · 보통 메뉴 (manage 없음) — 공지와 릴리즈 노트를 읽고, 요청을 올리고 답을 봅니다
-     · 관리자 화면 (manage)    — 공지와 릴리즈 노트를 올리고, 요청에 답합니다 */
+     · 보통 메뉴 (manage 없음) — 공지와 릴리즈 노트를 읽고, 버그를 신고하고 답을 봅니다
+     · 관리자 화면 (manage)    — 공지와 릴리즈 노트를 올리고, 신고에 답합니다
+
+   1.0.0 부터 개선 요청은 받지 않습니다. 그전에 올라온 개선 요청에만 '개선요청' 표시가 붙습니다. */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   shortDate, shortTime, supportApi,
@@ -19,6 +21,7 @@ interface Props {
 
 const STATUS_LABEL: Record<TicketStatus, string> = { open: "접수", doing: "처리 중", done: "완료" };
 const KIND_LABEL: Record<TicketKind, string> = { bug: "버그", idea: "개선요청" };
+const BLANK_TICKET = { id: null, kind: "bug" as TicketKind, title: "", body: "" };
 
 export default function Support({ kind, manage, onModal, onTicketsChanged }: Props) {
   if (kind === "tickets") {
@@ -188,7 +191,7 @@ function Posts({ kind, manage, onModal }: { kind: PostKind; manage?: boolean; on
   );
 }
 
-// ====================================================================== 버그&개선요청
+// ====================================================================== 버그 신고
 interface TicketDraft {
   id: number | null;
   kind: TicketKind;
@@ -233,7 +236,7 @@ function Tickets({ manage, onModal, onChanged }: {
       setDraft(null);
       setOpenId(saved.id);
       await load();
-      if (draft.id === null) onModal("요청을 올렸습니다", "관리자가 확인하고 답을 남깁니다. 이 화면에서 볼 수 있습니다.");
+      if (draft.id === null) onModal("신고를 올렸습니다", "답이 달리면 이 화면에서 볼 수 있습니다.");
     } catch (ex) {
       setDraftErr(ex instanceof Error ? ex.message : "저장하지 못했습니다.");
     } finally {
@@ -242,7 +245,7 @@ function Tickets({ manage, onModal, onChanged }: {
   }
 
   function remove(t: Ticket) {
-    onModal("이 요청을 지울까요?", t.title, () => {
+    onModal("이 신고를 지울까요?", t.title, () => {
       supportApi.deleteTicket(t.id).then(load)
         .catch((e) => onModal("지우지 못했습니다", e instanceof Error ? e.message : ""));
     }, true);
@@ -266,13 +269,13 @@ function Tickets({ manage, onModal, onChanged }: {
     <section className="view on">
       <div className="adm-head">
         <div>
-          <h1 className="page-title">버그&개선요청</h1>
+          <h1 className="page-title">버그 신고</h1>
         </div>
         {!manage && (
           <div className="adm-tools">
             <button type="button" className="btn-solid"
-                    onClick={() => { setDraftErr(""); setDraft({ id: null, kind: "bug", title: "", body: "" }); }}>
-              + 요청 올리기
+                    onClick={() => { setDraftErr(""); setDraft({ ...BLANK_TICKET }); }}>
+              + 버그 신고
             </button>
           </div>
         )}
@@ -290,7 +293,7 @@ function Tickets({ manage, onModal, onChanged }: {
       {error && <div className="form-err on">{error}</div>}
       {shown && shown.length === 0 && (
         <div className="card"><div className="empty">
-          {list?.length ? "이 상태의 요청이 없습니다." : manage ? "아직 올라온 요청이 없습니다." : "아직 올린 요청이 없습니다. 불편한 점이나 바라는 점을 [+ 요청 올리기]로 알려 주세요."}
+          {list?.length ? "이 상태의 신고가 없습니다." : manage ? "아직 올라온 신고가 없습니다." : "아직 올린 신고가 없습니다."}
         </div></div>
       )}
 
@@ -303,7 +306,7 @@ function Tickets({ manage, onModal, onChanged }: {
               <button type="button" className="post-head" aria-expanded={open}
                       onClick={() => setOpenId(open ? null : t.id)}>
                 <span className={"tag st-" + t.status}>{STATUS_LABEL[t.status]}</span>
-                <span className={"tag " + t.kind}>{KIND_LABEL[t.kind]}</span>
+                {t.kind !== "bug" && <span className={"tag " + t.kind}>{KIND_LABEL[t.kind]}</span>}
                 <span className="post-title">{t.title}</span>
                 <span className="post-date">
                   {manage ? `${t.team} ${t.author} · ` : ""}{shortDate(t.createdAt)}
@@ -369,19 +372,7 @@ function Tickets({ manage, onModal, onChanged }: {
       {draft && (
         <div className="scrim on" role="dialog" aria-modal="true">
           <form className="modal form" onSubmit={save}>
-            <h3>{draft.id === null ? "요청 올리기" : "요청 수정"}</h3>
-            <div className="f" style={{ marginTop: 14 }}>
-              <span className="lbl" id="tkKindLbl">종류</span>
-              <div className="seg-pick" role="radiogroup" aria-labelledby="tkKindLbl">
-                {(["bug", "idea"] as const).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={draft.kind === k}
-                          className={draft.kind === k ? "on" : ""}
-                          onClick={() => setDraft({ ...draft, kind: k })}>
-                    {k === "bug" ? "버그 (잘못 동작함)" : "개선요청 (이랬으면 좋겠음)"}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <h3>{draft.id === null ? "버그 신고" : "신고 수정"}</h3>
             <div className="f" style={{ marginTop: 14 }}>
               <label htmlFor="tkTitle">제목</label>
               <input id="tkTitle" autoFocus value={draft.title} maxLength={200}
@@ -390,9 +381,7 @@ function Tickets({ manage, onModal, onChanged }: {
             <div className="f" style={{ marginTop: 14 }}>
               <label htmlFor="tkBody">내용</label>
               <textarea id="tkBody" className="plain" value={draft.body}
-                        placeholder={draft.kind === "bug"
-                          ? "어느 화면에서, 무엇을 했더니, 어떻게 됐는지 적어 주세요."
-                          : "어떤 점이 불편한지, 어떻게 바뀌면 좋을지 적어 주세요."}
+                        placeholder="어느 화면에서, 무엇을 했더니, 어떻게 됐는지 적어 주세요."
                         onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
             </div>
             <div className={"form-err" + (draftErr ? " on" : "")} role="alert">{draftErr}</div>

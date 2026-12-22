@@ -19,7 +19,7 @@ interface Props {
   view: View;
   currentId: string | null;
   manualUrl: string;
-  /** 관리자에게만: 아직 끝나지 않은 버그&개선요청 수 */
+  /** 관리자에게만: 아직 끝나지 않은 버그 신고 수 */
   openTickets: number;
   onGo: (view: View, projId?: string) => void;
   onEditManual: () => void;
@@ -95,7 +95,7 @@ export default function Sidebar({
   );
 
   const count = openTickets > 0
-    ? <span className="nav-count" title="아직 끝나지 않은 요청">{openTickets}</span>
+    ? <span className="nav-count" title="아직 끝나지 않은 신고">{openTickets}</span>
     : undefined;
 
   // ---------------------------------------------------------------- 관리자 화면
@@ -112,7 +112,7 @@ export default function Sidebar({
           <div className="nav-label">고객 지원</div>
           {nav("admin-notices", I.bell, "공지사항")}
           {nav("admin-releases", I.tag, "Release Note")}
-          {nav("admin-tickets", I.bug, "버그&개선요청", count)}
+          {nav("admin-tickets", I.bug, "버그 신고", count)}
         </nav>
         <div className="foot">
           <button type="button" className="nav-btn" onClick={() => onGo("home")}>
@@ -205,7 +205,7 @@ export default function Sidebar({
           <div className="nav-sub">
             {nav("notices", I.bell, "공지사항")}
             {nav("releases", I.tag, "Release Note")}
-            {nav("tickets", I.bug, "버그&개선요청", count)}
+            {nav("tickets", I.bug, "버그 신고", count)}
           </div>
         )}
       </nav>

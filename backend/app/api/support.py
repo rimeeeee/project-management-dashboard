@@ -1,9 +1,12 @@
 """
-고객 지원 — 공지사항 · 릴리즈 노트 · 버그&개선요청.
+고객 지원 — 공지사항 · 릴리즈 노트 · 버그 신고.
 
   공지사항 · 릴리즈 노트   관리자만 올리고, 로그인한 누구나 봅니다 (모든 팀 공통)
-  버그&개선요청            누구나 올립니다(보기 전용인 팀원도). 관리자가 답합니다.
+  버그 신고                누구나 올립니다(보기 전용인 팀원도). 관리자가 답합니다.
                            올린 사람은 자기 것만, 관리자는 전부 봅니다.
+
+1.0.0 에서 개선 요청은 받지 않기로 했습니다. 새로 올리는 것은 버그만 받고,
+그전에 올라온 개선 요청(kind='idea')은 지우지 않고 그대로 보여 줍니다.
 
 업무 자료가 아니라서 require_session(보기 전용이면 저장을 막는 것)을 쓰지 않고,
 로그인만 확인한 뒤(require_user) 여기서 권한을 따로 봅니다.
@@ -25,7 +28,7 @@ from app.models import SupportPost, SupportTicket, Team
 router = APIRouter(prefix="/api/support", tags=["support"], dependencies=[Depends(require_user)])
 
 POST_KINDS = ("notice", "release")
-TICKET_KINDS = ("bug", "idea")
+TICKET_KIND = "bug"                         # 새로 받는 종류 (예전 자료에는 'idea' 도 있습니다)
 STATUSES = ("open", "doing", "done")       # 접수 · 처리 중 · 완료
 
 
@@ -115,9 +118,9 @@ def delete_post(post_id: int, db: Session = Depends(get_db)) -> None:
     db.commit()
 
 
-# ------------------------------------------------------------------ 버그&개선요청
+# ------------------------------------------------------------------ 버그 신고
 class TicketIn(BaseModel):
-    kind: str = "bug"
+    kind: str = TICKET_KIND
     title: str = Field(default="", max_length=400)
     body: str = Field(default="", max_length=20000)
 
@@ -141,15 +144,14 @@ def _ticket_out(t: SupportTicket, viewer: Viewer) -> dict[str, Any]:
 
 
 def _ticket_clean(body: TicketIn) -> dict[str, Any]:
-    if body.kind not in TICKET_KINDS:
-        raise bad("요청 종류가 올바르지 않습니다.")
+    """제목 · 내용만 다듬습니다. 종류는 새로 올릴 때만 정하고, 고칠 때는 그대로 둡니다."""
     title = " ".join(body.title.split()).strip()
     if not title:
         raise bad("제목을 입력하세요.")
     text = body.body.strip()
     if not text:
         raise bad("내용을 입력하세요.")
-    return {"kind": body.kind, "title": title[:200], "body": text}
+    return {"title": title[:200], "body": text}
 
 
 @router.get("/tickets")
@@ -178,9 +180,11 @@ def summary(
 def create_ticket(
     body: TicketIn, db: Session = Depends(get_db), viewer: Viewer = Depends(require_user),
 ) -> dict[str, Any]:
+    if body.kind != TICKET_KIND:
+        raise bad("버그만 올릴 수 있습니다.")
     own_team = db.get(Team, viewer.user.team_id)
     t = SupportTicket(
-        **_ticket_clean(body), user_id=viewer.user.id,
+        **_ticket_clean(body), kind=TICKET_KIND, user_id=viewer.user.id,
         author_name=viewer.name, team_name=own_team.name if own_team else "",
     )
     db.add(t)
